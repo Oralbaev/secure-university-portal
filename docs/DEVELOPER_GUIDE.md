@@ -87,7 +87,16 @@ Reviewers should check:
 
 The repository now contains GitHub Actions workflows for backend tests, frontend lint/build, npm dependency audits, Semgrep SAST, and Gitleaks secret scanning. The workflow files are in `.github/workflows/`. On feature branches, checks run for pull requests; push-triggered checks run on `main`. This avoids running the same six jobs twice for every feature-branch push and PR update. The first GitHub run exposed fixable frontend advisories and Semgrep findings. After updating the lockfile, allowlisting module loading, adding Dependabot cooldowns, and documenting why cookie-based CSRF protection does not apply to the Bearer-token auth flow, local tests, lint/build, and dependency audits passed on 2026-10-22. All six PR checks passed on commit `469746e`; use the live PR link for the latest head and review state. Branch protection on `main` requires a pull request, one approval, an up-to-date branch, and all six jobs, and dismisses stale approvals.
 
-## 7. Ownership
+## 7. SonarQube Cloud setup (pending)
+
+1. In SonarQube Cloud (EU), connect the organization to GitHub using the SonarQube Cloud GitHub App and import this repository. Verify the project's main branch is `main` and select a plan that supports the required PR analysis.
+2. In the Sonar project, open **Administration → Analysis Method** and turn off Automatic Analysis. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository variables `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` from Sonar's project setup, and an analysis token as the repository secret `SONAR_TOKEN`.
+3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication, security hotspots, and coverage. Then verify the **New Code** gate on a trusted PR to `main`. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
+4. After genuine successful runs, add **SonarQube Cloud analysis and Quality Gate** to the required status checks for `main` in **Settings → Rules → Rulesets** or the existing branch protection rule. Keep existing checks and the selected Quality Gate thresholds.
+
+Run `npm run coverage` in `back/` to generate `back/coverage/lcov.info` from the Node test suite. Sonar analyzes both applications and uses the LCOV report for backend coverage. The frontend currently has no automated test suite or coverage report. Remote analysis, findings and the Quality Gate are pending.
+
+## 8. Ownership
 
 - Student 1 leads backend, identity management, and application security.
 - Student 2 leads DevSecOps, repository workflow, automation, and this guide.

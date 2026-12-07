@@ -1,0 +1,63 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    name: SonarQube Cloud analysis and Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a trusted branch and Sonar configuration
+        env:
+          TRUSTED_REF: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]') }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ "$TRUSTED_REF" != "true" ]; then
+            echo "::error::Sonar Quality Gate pending. A maintainer must review the changes and open a PR from a trusted repository branch."
+            exit 1
+          fi
+          if [ -z "$SONAR_PROJECT_KEY" ] || [ -z "$SONAR_ORGANIZATION" ] || [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Sonar Quality Gate pending. Configure SONAR_PROJECT_KEY, SONAR_ORGANIZATION and SONAR_TOKEN."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            back/package-lock.json
+            front/package-lock.json
+      - run: npm ci
+        working-directory: back
+      - run: npm ci
+        working-directory: front
+      - run: npm run coverage
+        working-directory: back
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backend-lcov
+          path: back/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
+      - uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            "-Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}"
+            "-Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}"
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
