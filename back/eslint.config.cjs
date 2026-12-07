@@ -15,4 +15,14 @@ module.exports = [
       'no-unused-vars': ['error', { args: 'none' }],
     },
   },
+  {
+    files: ['modules/**/*.js'],
+    rules: {
+      'no-restricted-properties': ['error', {
+        object: 'process',
+        property: 'env',
+        message: 'Read settings through the shared backend config.',
+      }],
+    },
+  },
 ];

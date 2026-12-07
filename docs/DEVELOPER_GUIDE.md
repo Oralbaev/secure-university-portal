@@ -96,7 +96,26 @@ The repository now contains GitHub Actions workflows for backend tests, frontend
 
 Run `npm run coverage` in `back/` to generate `back/coverage/lcov.info` from the Node test suite. Sonar analyzes both applications and uses the LCOV report for backend coverage. The frontend currently has no automated test suite or coverage report. Remote analysis, findings and the Quality Gate are pending.
 
-## 8. Ownership
+## 8. Project security rules
+
+Run these commands from the repository root using Semgrep **1.179.0**, the same version as CI. Run the ESLint policy fixture with `npm --prefix back test -- test/config-policy.test.js`.
+
+```sh
+semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js
+semgrep scan --config security/semgrep.yml --error back/modules
+semgrep scan --config auto --error --exclude 'security/fixtures/**'
+```
+
+| Rule | Matched pattern in backend modules | Fix |
+| --- | --- | --- |
+| `uninet-jwt-literal-key` | A string literal supplied as the second argument of `jwt.sign`. | Use `config.SECRET_KEY` from the shared backend config. |
+| `uninet-sensitive-console-argument` | Direct credential arguments to common `console` methods, such as `token` or `user.passwordHash`. | Log a non-sensitive action and outcome. Review interpolated or nested values separately. |
+| `uninet-raw-request-filter` | Direct use of `req.body`, `req.query` or `req.params` as a filter in listed MongoDB-style calls, including the service `filter` field. | Validate the request and explicitly select fields for the filter. |
+| ESLint `no-restricted-properties` | Reading `process.env` from application modules. | Expose the setting through `back/config/index.js` and import it from there. |
+
+Deliberately insecure synthetic examples live only under `security/fixtures/`. The auto scan excludes that directory, Sonar only indexes application folders, and the custom scan targets `back/modules`. Gitleaks still scans repository history. These rules cover the listed syntax patterns. Keep reviewing aliases, nested values, authorization and data flow.
+
+## 9. Ownership
 
 - Student 1 leads backend, identity management, and application security.
 - Student 2 leads DevSecOps, repository workflow, automation, and this guide.

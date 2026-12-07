@@ -1,0 +1,34 @@
+rules:
+  - id: uninet-jwt-literal-key
+    languages: [javascript]
+    severity: ERROR
+    message: Pass the configured signing key to jwt.sign.
+    pattern: jwt.sign($PAYLOAD, "...", ...)
+
+  - id: uninet-sensitive-console-argument
+    languages: [javascript]
+    severity: ERROR
+    message: Log the operation and outcome without credential values.
+    patterns:
+      - pattern: console.$METHOD(..., $VALUE, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(?:log|info|warn|error|debug|trace|dir)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?:[\w$.]+\.)?(?:password|currentPassword|newPassword|passwordHash|token|accessToken|refreshToken)$
+
+  - id: uninet-raw-request-filter
+    languages: [javascript]
+    severity: ERROR
+    message: Build a filter from validated and explicitly selected fields.
+    patterns:
+      - pattern-either:
+          - pattern: $MODEL.$METHOD(req.$INPUT, ...)
+          - pattern: '$SERVICE.$METHOD({filter: req.$INPUT, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(?:find|findOne|paginate|countDocuments|updateOne|updateMany|deleteOne|deleteMany|findOneAndUpdate|findOneAndDelete)$
+      - metavariable-regex:
+          metavariable: $INPUT
+          regex: ^(?:body|query|params)$
