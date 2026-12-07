@@ -115,7 +115,18 @@ semgrep scan --config auto --error --exclude 'security/fixtures/**'
 
 Deliberately insecure synthetic examples live only under `security/fixtures/`. The auto scan excludes that directory, Sonar only indexes application folders, and the custom scan targets `back/modules`. Gitleaks still scans repository history. These rules cover the listed syntax patterns. Keep reviewing aliases, nested values, authorization and data flow.
 
-## 9. Ownership
+## 9. Developer Hub and GitHub Pages
+
+Start with the [Developer Hub quick start](../developer-hub/quick-start.md). Run `npm ci` and `npm run docs:dev` in `developer-hub/`, or use `npm run docs:build` and `npm run docs:preview` for a production preview.
+
+1. In GitHub, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+2. In **Settings → Environments → github-pages**, allow deployments from the protected `main` branch. Configure required environment reviewers if suitable for the repository.
+3. After the workflow reaches `main` through an authorized reviewed PR, check **Actions → Developer Hub → Deploy Developer Hub**. Open the URL reported by the `github-pages` deployment, verify navigation and interactions, then add that URL to the README.
+4. After a genuine successful PR run, require **Developer Hub build** and **npm audit (developer-hub)** in the existing `main` ruleset or branch protection. The Pages deployment job runs only on main pushes and is not a PR check.
+
+Hosted deployment is pending. Pull requests build the Hub with read-only repository permissions.
+
+## 10. Ownership
 
 - Student 1 leads backend, identity management, and application security.
 - Student 2 leads DevSecOps, repository workflow, automation, and this guide.
