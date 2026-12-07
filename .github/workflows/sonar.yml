@@ -14,17 +14,17 @@ jobs:
     name: SonarQube Cloud analysis and Quality Gate
     runs-on: ubuntu-latest
     steps:
-      - name: Require a trusted branch and Sonar configuration
+      - name: Reject untrusted pull requests
+        if: github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]')
+        run: |
+          echo "::error::Sonar Quality Gate pending. A maintainer must review the changes and open a PR from a trusted repository branch."
+          exit 1
+      - name: Require Sonar configuration
         env:
-          TRUSTED_REF: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]') }}
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
           SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
-          if [ "$TRUSTED_REF" != "true" ]; then
-            echo "::error::Sonar Quality Gate pending. A maintainer must review the changes and open a PR from a trusted repository branch."
-            exit 1
-          fi
           if [ -z "$SONAR_PROJECT_KEY" ] || [ -z "$SONAR_ORGANIZATION" ] || [ -z "$SONAR_TOKEN" ]; then
             echo "::error::Sonar Quality Gate pending. Configure SONAR_PROJECT_KEY, SONAR_ORGANIZATION and SONAR_TOKEN."
             exit 1

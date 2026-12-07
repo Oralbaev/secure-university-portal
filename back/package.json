@@ -12,7 +12,7 @@
     "migrate:users": "node scripts/migrate-users.js",
     "test": "node --test",
     "lint": "eslint . --max-warnings 0",
-    "coverage": "cd .. && c8 --all --src back --include back/**/*.js --exclude back/test/** --exclude back/upload/** --reporter=text-summary --reporter=lcovonly --reports-dir back/coverage node --test back/test/*.test.js"
+    "coverage": "cd .. && c8 --all --src back --include \"back/**/*.js\" --exclude \"back/test/**\" --exclude \"back/upload/**\" --reporter=text-summary --reporter=lcovonly --reports-dir back/coverage node --test \"back/test/*.test.js\""
   },
   "repository": {
     "type": "git",

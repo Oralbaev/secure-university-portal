@@ -31,6 +31,22 @@ The team may share evidence and review each other's work; ownership above identi
 5. Demonstrate identity management and verify the cryptography implementation. **Temporary local runtime done:** 16 of 16 API checks passed against an in-memory MongoDB; the ordinary local MongoDB service is not present on this workstation yet. The team chose not to deploy publicly at this stage.
 6. Capture two complete development/review/analyze examples and update this checklist with evidence. **PR #2 and PR #3 both have approval evidence.** PR #3's approval/check state is linked in [Development and Review Examples](DEVELOPMENT_EXAMPLES.md); check its live head before presenting because later commits dismiss old approvals.
 
+## MIDTERM completion evidence
+
+Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the [Developer Guide](DEVELOPER_GUIDE.md) for hosted setup. The original checkpoint evidence above remains historical. PR #3 and PR #6 have GitHub approval records.
+
+| Area | Local commands and observed result |
+| --- | --- |
+| Backend | In `back/`: `npm run lint`, `npm test`, `npm run coverage`. All passed. The 26 tests pass with and without coverage. LCOV paths resolve to 51 backend files. Line coverage is 11.53%, statement coverage 11.53%, branch coverage 57.40%, and function coverage 27.58%. |
+| Frontend | In `front/`: `npm run lint` and `npm run build` passed. Vite still reports a chunk above 500 kB. There is no frontend test suite or coverage report. |
+| Dependencies | `npm audit --audit-level=high` passed in `back/`, `front/` and `developer-hub/`. Compatible updates resolved blocking findings involving Mongoose, React Router and cross-spawn. Four moderate reports remain in the backend's coverage tooling through c8, test-exclude, glob and minimatch. Frontend and Hub report zero vulnerabilities. |
+| Custom SAST | `semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js` passed all three rule tests. `semgrep scan --config security/semgrep.yml --error back/modules` scanned 24 files with zero findings. The same blocking scan against the fixture alone reported five matches and exited 1 as expected. |
+| Registry SAST | `semgrep scan --config auto --error --exclude 'security/fixtures/**'` remains pending. Auto mode requires scan metrics, and the local approval review blocked the registry run with telemetry. The CI check remains configured. |
+| Workflows and secrets | `actionlint` passed. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
+| Developer Hub | In `developer-hub/`: `npm run docs:build` passed, including link validation. The production preview passed browser checks for all six sections, persistence, keyboard interactions, local search, dark mode, and mobile layout. VitePress is pinned to the official 2.0.0-alpha.21 release after the stable release failed the dependency audit. |
+
+Pending hosted evidence includes a genuine SonarQube Cloud main analysis, review of its findings, a trusted PR Quality Gate, passing GitHub checks, successful Pages deployment and teammate review of this branch. Follow the [SonarQube Cloud and GitHub Pages setup](DEVELOPER_GUIDE.md#7-sonarqube-cloud-setup-pending).
+
 ## Scope note
 
 The PDF separates midterm requirements from endterm requirements. The endterm list includes dynamic security analysis, a full security pipeline, AI-agent security, infrastructure security, monitoring/observability, and incident management. They are not marked as midterm blockers here, though early DevSecOps work can provide a foundation.

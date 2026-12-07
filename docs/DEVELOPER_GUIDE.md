@@ -16,7 +16,7 @@ This guide describes the current local development setup and the review process 
 
 1. Open a terminal in `back/`.
 2. If `.env` does not exist, copy `.env.example` to `.env`; keep an existing local `.env` intact.
-3. Keep `NODE_ENV=development` for local work. Set `MONGO_DB_URL` to the local MongoDB instance.
+3. Keep `NODE_ENV=development` for local work. Set `MONGO_DB_URL` to the local MongoDB instance and generate a unique local `SECRET_KEY`.
 4. Install dependencies and start the API:
 
    ```powershell
@@ -46,12 +46,12 @@ Vite normally serves the application at `http://localhost:5173`. Set `VITE_API_U
 
 ### Local checks
 
-The current frontend scripts include:
+The frontend scripts are:
 
 - `npm run lint`
 - `npm run build`
 
-Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, and student/teacher/admin grade-access rules. API and database integration tests remain future work.
+Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint`, `npm test`, and `npm run coverage` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, and student/teacher/admin grade-access rules. API and database integration tests remain future work.
 
 ## 3. Secrets and local data
 
@@ -90,8 +90,8 @@ The repository now contains GitHub Actions workflows for backend tests, frontend
 ## 7. SonarQube Cloud setup (pending)
 
 1. In SonarQube Cloud (EU), connect the organization to GitHub using the SonarQube Cloud GitHub App and import this repository. Verify the project's main branch is `main` and select a plan that supports the required PR analysis.
-2. In the Sonar project, open **Administration → Analysis Method** and turn off Automatic Analysis. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository variables `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` from Sonar's project setup, and an analysis token as the repository secret `SONAR_TOKEN`.
-3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication, security hotspots, and coverage. Then verify the **New Code** gate on a trusted PR to `main`. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
+2. In the Sonar project, open **Administration → Analysis Method** and turn off Automatic Analysis. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository variables `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` from Sonar's project setup, and an analysis token as the repository secret `SONAR_TOKEN`. Keep sending secrets to workflows from fork pull requests disabled.
+3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication, security hotspots, and coverage. Then verify the **New Code** gate on a trusted PR to `main`. If the first PR needs a main-branch baseline, use a maintainer-approved rollout under the existing required checks, then verify Sonar on a follow-up trusted PR before requiring the new check. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
 4. After genuine successful runs, add **SonarQube Cloud analysis and Quality Gate** to the required status checks for `main` in **Settings → Rules → Rulesets** or the existing branch protection rule. Keep existing checks and the selected Quality Gate thresholds.
 
 Run `npm run coverage` in `back/` to generate `back/coverage/lcov.info` from the Node test suite. Sonar analyzes both applications and uses the LCOV report for backend coverage. The frontend currently has no automated test suite or coverage report. Remote analysis, findings and the Quality Gate are pending.
