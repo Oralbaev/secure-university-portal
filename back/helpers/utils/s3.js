@@ -63,7 +63,7 @@ async function uploadFile({
   }
 
   const command = new PutObjectCommand(params)
-  const result = await s3.send(command)
+  await s3.send(command)
 
   const fileUrl = `${config.PS_CLOUD_URL}/${bucketName}/${fileNameToUpload}`
   return fileUrl
