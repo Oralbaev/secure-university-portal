@@ -90,7 +90,20 @@ export type StudentFile = {
   uploadedAt: string
 }
 
-export const personName = (person?: Person | null) => {
+export type AuditEvent = {
+  _id: string
+  action: string
+  outcome: "success" | "failure"
+  actor?: { _id: string; username: string; role: string } | null
+  actorUsername?: string
+  targetType?: string
+  targetId?: string
+  ip?: string
+  details?: Record<string, unknown>
+  created_at: string
+}
+
+export const personName =(person?: Person | null) => {
   if (!person) return "Unknown user"
   const name = [person.firstName, person.lastName].filter(Boolean).join(" ")
   return name ? `${name} (${person.username})` : person.username

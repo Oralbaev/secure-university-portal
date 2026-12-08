@@ -10,6 +10,7 @@ import {
   FileOutlined,
   TeamOutlined,
   CalendarOutlined,
+  AuditOutlined,
 } from "@ant-design/icons"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Button, Layout, Menu, theme, Typography } from "antd"
@@ -22,6 +23,7 @@ import StudentFiles from "./StudentFiles"
 import AttendanceMark from "./Attendance"
 import ManageEnrollments from "./ManageEnrollments"
 import ManageTimetable from "./ManageTimetable"
+import AuditLog from "./AuditLog"
 import { getStoredUser } from "../api/client"
 
 const { Header, Sider, Content } = Layout
@@ -42,15 +44,22 @@ const staffComponents: Record<string, React.FC> = {
   "8": ManageTimetable,
 }
 
+const adminComponents: Record<string, React.FC> = {
+  "9": AuditLog,
+}
+
 const App: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const role = getStoredUser()?.role
-  const isStaff = role === "staff" || role === "admin"
-  const componentMap = isStaff
-    ? { ...baseComponents, ...staffComponents }
-    : baseComponents
+  const isAdmin = role === "admin"
+  const isStaff = role === "staff" || isAdmin
+  const componentMap = {
+    ...baseComponents,
+    ...(isStaff ? staffComponents : {}),
+    ...(isAdmin ? adminComponents : {}),
+  }
 
   const [collapsed, setCollapsed] = useState(false)
   const sectionParam = searchParams.get("section") ?? "1"
@@ -100,6 +109,9 @@ const App: React.FC = () => {
                   { key: "7", icon: <TeamOutlined />, label: "Enrollments" },
                   { key: "8", icon: <CalendarOutlined />, label: "Manage timetable" },
                 ]
+              : []),
+            ...(isAdmin
+              ? [{ key: "9", icon: <AuditOutlined />, label: "Audit log" }]
               : []),
           ]}
         />

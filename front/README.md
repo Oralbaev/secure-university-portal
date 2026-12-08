@@ -24,6 +24,11 @@ Every dashboard section reads live data from the API:
 | Student files | `/api/files` | Upload, download, delete |
 | Enrollments (staff/admin) | `/api/enrollments`, `/api/users/students` | Pick course and semester, search students, enroll, remove |
 | Manage timetable (staff/admin) | `/api/schedule` | Add, edit and remove a course's weekly classes |
+| Audit log (admin) | `GET /api/audit` | Filter by action and outcome, paginated, expandable details |
+
+For a fully populated app, run `npm run seed:demo` in `back/` and sign in as
+`demo-student01`, `demo-teacher1`, `demo-staff` or `demo-admin` (password
+`DemoPass123!`).
 
 The profile page reads `GET /api/users/me`.
 

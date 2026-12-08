@@ -84,6 +84,14 @@ Request types match the frontend form: `academic mobility`, `course equivalence`
 - `npm run seed:academics` creates demo courses, enrollments, and grades for the development student. It is idempotent, development-only, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 - `npm run seed:admin` creates the first Admin. If `ADMIN_PASSWORD` is not configured, it generates and prints a temporary password once; change that password after first login.
 
+- `npm run seed:demo` fills a local database with a complete synthetic data set for testing the whole app:
+  - 1 admin, 1 staff member, 3 teachers and 12 students, all with usernames starting `demo-`.
+  - 6 courses with a conflict-free weekly timetable (12 classes).
+  - Current-semester enrollments and last semester's grades.
+  - Three weeks of attendance, student requests in every state, inbox messages, and 4 uploaded PDFs.
+
+  Every demo account uses `DemoPass123!` unless `SEED_DEMO_PASSWORD` is set. The script refuses to run unless `NODE_ENV=development` and MongoDB is on localhost; set `SEED_ALLOW_REMOTE=1` only for a disposable test database. It also refuses if demo data already exists. `npm run seed:demo -- --reset` first deletes the `demo-` users, the demo course codes (`CS201`, `SEC310`, `CS305`, `MATH201`, `ENG110`, `HIST120`) and everything that belongs to them, including their files on disk. It never deletes other data. Note that `seed:admin` refuses to create an admin while `demo-admin` exists.
+
 Do not run seed scripts against production data.
 
 ## Validation
