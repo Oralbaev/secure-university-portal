@@ -54,7 +54,7 @@ npm run seed:admin
 npm run dev
 ```
 
-Скрипт `seed:student` создаёт `student001`. Для локальной демонстрации пароль по умолчанию — `Student123!`, если переменная `SEED_STUDENT_PASSWORD` не задана. Скрипт администратора один раз покажет временный пароль. Сохраните его локально и не включайте в скриншоты, чат, коммиты или презентацию. Если учётные записи уже существуют в выбранной базе, повторное создание завершится отказом — это ожидаемо.
+Скрипт `seed:student` создаёт `student001`. Если `SEED_STUDENT_PASSWORD` не задана, скрипт сгенерирует локальный пароль и покажет его один раз. Скрипт администратора один раз покажет временный пароль. Сохраните его локально и не включайте в скриншоты, чат, коммиты или презентацию. Если учётные записи уже существуют в выбранной базе, повторное создание завершится отказом — это ожидаемо.
 
 `.env.example` содержит только настройки разработки. `SECRET_KEY=change-me` нельзя применять в production. Не публикуйте `.env` и не подключайте к демо настоящие данные.
 
@@ -98,9 +98,10 @@ curl.exe -i http://localhost:5001/api/users/me
 
 ```powershell
 $api = 'http://localhost:5001/api'
+$studentCredential = Get-Credential -UserName 'student001' -Message 'Local student password'
 $login = Invoke-RestMethod -Method Post -Uri "$api/users/login" `
   -ContentType 'application/json' `
-  -Body (@{ username = 'student001'; password = 'Student123!' } | ConvertTo-Json)
+  -Body (@{ username = 'student001'; password = $studentCredential.GetNetworkCredential().Password } | ConvertTo-Json)
 $token = $login.token
 try {
   Invoke-RestMethod -Uri "$api/users/admin/users" `

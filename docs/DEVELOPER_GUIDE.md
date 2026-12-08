@@ -26,7 +26,7 @@ This guide describes the current local development setup and the review process 
 
 The API listens on `127.0.0.1:5001` in development so it is reachable only from this computer. In production it binds to `0.0.0.0` for the deployment network. The frontend's default API URL is `http://localhost:5001/api`.
 
-To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development and uses a known demo password unless overridden with `SEED_STUDENT_PASSWORD`. Never use the demo account or its default password outside a local development database.
+To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development. Set `SEED_STUDENT_PASSWORD` or use the development password generated and displayed once by the seed.
 
 After the student seed, run `npm run seed:academics` from `back/` to create the demo courses and grades used by the transcript page. The academic seed is idempotent, is limited to development, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 
@@ -85,16 +85,20 @@ Reviewers should check:
 
 ## 6. Current automation status
 
-GitHub Actions runs backend lint and tests, frontend lint and build, dependency audits, Semgrep, Gitleaks, SonarQube Cloud and the Developer Hub build on PRs to `main` and pushes to `main`. Dependabot handles dependency updates. Keep the existing branch protection and review requirements. See [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) for historical results and the current PR for its checks.
+GitHub Actions runs backend lint and tests, frontend lint and build, dependency audits, Semgrep, Gitleaks and the Developer Hub build on PRs to `main` and pushes to `main`. Dependabot handles dependency updates. Keep the existing branch protection and review requirements. See [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) for historical results and the current PR for its checks.
 
-## 7. SonarQube Cloud setup (pending)
+## 7. Static analysis with SonarJS
 
-1. In SonarQube Cloud (EU), connect the organization to GitHub using the SonarQube Cloud GitHub App and import this repository. Verify the project's main branch is `main` and select a plan that supports the required PR analysis.
-2. In the Sonar project, open **Administration → Analysis Method** and turn off Automatic Analysis. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository variables `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` from Sonar's project setup, and an analysis token as the repository secret `SONAR_TOKEN`. Keep sending secrets to workflows from fork pull requests disabled.
-3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication and security hotspots. Then verify the **New Code** gate on a trusted PR to `main`. If the first PR needs a main-branch baseline, use a maintainer-approved rollout under the existing required checks, then verify Sonar on a follow-up trusted PR before requiring the new check. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
-4. After genuine successful runs, add **SonarQube Cloud analysis and Quality Gate** to the required status checks for `main` in **Settings → Rules → Rulesets** or the existing branch protection rule. Keep existing checks and the selected Quality Gate thresholds.
+Both ESLint configs include the recommended `eslint-plugin-sonarjs` rules. The **Backend tests** and **Frontend lint and build** jobs run them through their existing lint steps. The frontend loads its TypeScript project for rules that use types.
 
-Sonar analyzes both applications. In SonarQube Cloud, check **Administration → General Settings** for any old JavaScript/TypeScript coverage report path and clear it if present. Check the assigned **Quality Gate** for coverage conditions. CI supplies no coverage data, so an applicable condition can fail. Keep the gate and thresholds in place and resolve any conflict with the project owner or instructor before marking the gate verified. Remote analysis and gate verification are pending.
+From the repository root, after installing each application's dependencies:
+
+```sh
+npm --prefix back run lint
+npm --prefix front run lint
+```
+
+Use the reported `sonarjs/` rule ID and source location to review and fix findings. The analysis requires no service credentials.
 
 ## 8. Security checks
 

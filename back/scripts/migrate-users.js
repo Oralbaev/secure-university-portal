@@ -23,7 +23,6 @@ async function migrateUsers() {
 
   for (const user of users) {
     const set = {}
-    const unset = {}
 
     // The old records only had a phone number; use it as the username seed.
     if (!user.username && user.phoneNumber) {
@@ -44,20 +43,10 @@ async function migrateUsers() {
       set.role = 'student'
     }
 
-    for (const field of [
-      'smsCode',
-      'smsCodeExpiresAt',
-      'smsAttempts',
-      'smsSentAt'
-    ]) {
-      unset[field] = ''
+    const update = {
+      $unset: { smsCode: '', smsCodeExpiresAt: '', smsAttempts: '', smsSentAt: '' }
     }
-
-    const update = {}
     if (Object.keys(set).length) update.$set = set
-    if (Object.keys(unset).length) update.$unset = unset
-
-    if (!Object.keys(update).length) continue
 
     await Users.updateOne({ _id: user._id }, update)
     migrated++

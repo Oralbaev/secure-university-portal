@@ -37,14 +37,14 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 
 | Area | Local commands and observed result |
 | --- | --- |
-| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` passed with zero warnings. |
-| Frontend | In `front/`, `npm run lint` and `npm run build` passed. Vite reports a chunk above 500 kB. |
+| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` with SonarJS passed with zero warnings. |
+| Frontend | In `front/`, `npm run lint` with SonarJS and `npm run build` passed. Vite reports a chunk above 500 kB. |
 | Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
 | Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
 | Workflows and secrets | Workflow validation passed locally. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
 | Developer Hub | In `developer-hub/`, `npm run docs:build` passed, including link validation. Browser checks passed for persisted onboarding, the pipeline diagram and secure coding examples. |
 
-The Sonar source and test paths were checked locally. Pending hosted evidence includes a genuine SonarQube Cloud main analysis, review of its findings, a trusted PR Quality Gate, passing GitHub checks, successful Pages deployment and teammate review of this branch. Follow the [SonarQube Cloud and GitHub Pages setup](DEVELOPER_GUIDE.md#7-sonarqube-cloud-setup-pending).
+Pending hosted evidence includes passing GitHub checks, successful Pages deployment and teammate review. Follow the [GitHub Pages setup](DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
 
 ## Scope note
 

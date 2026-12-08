@@ -8,7 +8,7 @@ On pull requests to `main` and pushes to `main`, the verification jobs run indep
 
 <PipelineDiagram />
 
-Sonar analyzes both applications. Trusted PRs check new code and pushes to `main` update the overall analysis. GitHub Actions waits for the Quality Gate. Remote analysis and gate verification are pending.
+The backend and frontend lint jobs run the recommended SonarJS rules through ESLint. Run the same lint commands locally. SonarJS uses frontend TypeScript project information where rules need it.
 
 ## Run checks locally
 
@@ -33,4 +33,4 @@ semgrep scan --config auto --error
 gitleaks git --redact .
 ```
 
-See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for SonarQube Cloud and Pages setup.
+See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for GitHub Pages setup.

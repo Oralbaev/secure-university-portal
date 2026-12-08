@@ -2,7 +2,7 @@ const mongoose = require('mongoose')
 const config = require('../config')
 const { Users } = require('../models')
 const ROLES = require('../modules/users/helpers/roles')
-const { hashPassword, isStrongEnough } = require('../helpers/utils/password')
+const { generateTemporaryPassword, hashPassword, isStrongEnough } = require('../helpers/utils/password')
 
 async function seedStudent() {
   if (config.NODE_ENV !== 'development') {
@@ -12,7 +12,8 @@ async function seedStudent() {
   const username = (process.env.SEED_STUDENT_USERNAME || 'student001')
     .trim()
     .toLowerCase()
-  const password = process.env.SEED_STUDENT_PASSWORD || 'Student123!'
+  const configuredPassword = process.env.SEED_STUDENT_PASSWORD
+  const password = configuredPassword || generateTemporaryPassword(20)
   if (!isStrongEnough(password)) {
     throw new Error('SEED_STUDENT_PASSWORD must be between 10 and 128 characters.')
   }
@@ -32,8 +33,8 @@ async function seedStudent() {
     status: 'active'
   })
   console.log(`Development student created: ${username}`)
-  if (!process.env.SEED_STUDENT_PASSWORD) {
-    console.log('Development password: Student123!')
+  if (!configuredPassword) {
+    console.log(`Generated development password: ${password}`)
   }
 }
 

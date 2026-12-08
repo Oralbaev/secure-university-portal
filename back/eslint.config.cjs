@@ -1,9 +1,11 @@
 const js = require('@eslint/js');
 const globals = require('globals');
+const sonarjs = require('eslint-plugin-sonarjs');
 
 module.exports = [
   { ignores: ['upload/**'] },
   js.configs.recommended,
+  sonarjs.configs.recommended,
   {
     files: ['**/*.{js,cjs}'],
     languageOptions: {

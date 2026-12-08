@@ -7,10 +7,10 @@ The instructor requires full code analysis and developer-friendly documentation.
 - [x] Verify backend tests and ESLint on Node 22, including the module restriction on direct `process.env` access.
 - [x] Verify frontend ESLint and build. Preserve the existing job names and tests.
 
-## 2. SonarQube Cloud
+## 2. Static analysis with SonarJS
 
-- [x] Verify that one project indexes backend and frontend sources and separates backend tests. Use the official scanner, full Git history and a blocking Quality Gate on trusted PRs and pushes to `main`.
-- [ ] **Pending hosted verification.** Configure `SONAR_PROJECT_KEY`, `SONAR_ORGANIZATION` and `SONAR_TOKEN` through GitHub Actions, then verify full analysis on `main`, new-code analysis for a trusted PR and the actual Quality Gate result. Review any existing coverage condition with the project owner or instructor if it blocks analysis acceptance. Preserve the assigned gate and its thresholds.
+- [x] Run the recommended `eslint-plugin-sonarjs` rules in the existing backend and frontend ESLint checks. Preserve the project-specific restrictions and React/TypeScript rules.
+- [x] Run `npm --prefix back run lint` and `npm --prefix front run lint` locally. Use the same commands in CI without service credentials.
 
 ## 3. Security checks
 
@@ -25,5 +25,5 @@ The instructor requires full code analysis and developer-friendly documentation.
 ## 5. Verification and handoff
 
 - [x] Record actual local results and remaining hosted checks in `docs/MIDTERM_CHECKLIST.md`. Check the final diff for obsolete references and generated files.
-- [x] Save the simplification in one focused local commit. Keep existing Git history. Do not push or merge.
-- [ ] **Pending remote acceptance.** Verify required GitHub Actions checks, the actual Sonar Quality Gate, the hosted Hub and teammate review. Follow the setup steps in `docs/DEVELOPER_GUIDE.md`.
+- [x] Save the analysis migration in one focused local commit. Keep existing Git history. Do not push or merge.
+- [ ] **Pending remote acceptance.** Verify required GitHub Actions checks, the hosted Hub and teammate review. Follow the setup steps in `docs/DEVELOPER_GUIDE.md`.

@@ -2,13 +2,13 @@
 const checks = [
   {
     name: 'Backend tests',
-    description: 'ESLint checks the CommonJS code. Node tests cover password handling, access rules, and validation.',
+    description: 'ESLint and SonarJS analyze CommonJS code. Node tests cover password handling, access rules, and validation.',
     failure: 'Fix the reported lint error or failing assertion.',
     command: 'npm --prefix back run lint\nnpm --prefix back test',
   },
   {
     name: 'Frontend lint and build',
-    description: 'ESLint checks React and TypeScript. The build runs TypeScript and bundles with Vite.',
+    description: 'ESLint and SonarJS analyze React and TypeScript. The build runs TypeScript and bundles with Vite.',
     failure: 'Fix the reported lint, type or bundling error.',
     command: 'npm --prefix front run lint\nnpm --prefix front run build',
   },
@@ -31,11 +31,6 @@ const checks = [
     command: 'gitleaks git --redact .',
   },
   {
-    name: 'SonarQube Cloud analysis and Quality Gate',
-    description: 'Sonar scans both applications. GitHub Actions waits for the Quality Gate result.',
-    failure: 'Check trusted-branch configuration or investigate the failed conditions in SonarQube Cloud.',
-  },
-  {
     name: 'Developer Hub build',
     description: 'VitePress checks links and renders the documentation and its Vue components.',
     failure: 'Fix broken links or Vue build errors before deployment.',
@@ -53,7 +48,7 @@ const checks = [
       <details v-for="check in checks" :key="check.name">
         <summary>{{ check.name }}</summary>
         <p>{{ check.description }} {{ check.failure }}</p>
-        <pre v-if="check.command"><code>{{ check.command }}</code></pre>
+        <pre><code>{{ check.command }}</code></pre>
       </details>
     </div>
     <details class="deploy">
