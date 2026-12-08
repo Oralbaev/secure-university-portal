@@ -2,6 +2,16 @@ const usersService = require('./users.service')
 const HttpError = require('../../helpers/errors/HttpError')
 const { toPublicUser } = require('./users.controller')
 const ROLES = require('./helpers/roles')
+const auditService = require('../audit/audit.service')
+
+const auditUserChange = (req, action, target, details) =>
+  auditService.record({
+    req,
+    action,
+    targetType: 'user',
+    targetId: target,
+    details
+  })
 
 const UsersAdminControllers = {
   /**
@@ -64,6 +74,7 @@ const UsersAdminControllers = {
         { $set: { mustChangePassword: false } }
       )
       user.mustChangePassword = false
+      await auditUserChange(req, 'user.create', user, { role: user.role })
 
       return res.status(201).json({
         status: 'success',
@@ -73,6 +84,7 @@ const UsersAdminControllers = {
 
     const { user, temporaryPassword } =
       await usersService.createWithTemporaryPassword(payload)
+    await auditUserChange(req, 'user.create', user, { role: user.role })
 
     return res.status(201).json({
       status: 'success',
@@ -100,6 +112,13 @@ const UsersAdminControllers = {
       data: { $set: update }
     })
 
+    // Role and status changes are privilege changes; record their new values.
+    await auditUserChange(req, 'user.update', user, {
+      fields: Object.keys(update),
+      role,
+      status
+    })
+
     return res.json({ status: 'success', user: toPublicUser(user) })
   },
 
@@ -112,6 +131,7 @@ const UsersAdminControllers = {
 
     const user = await usersService.findByIdOrFail(id)
     const temporaryPassword = await usersService.resetPassword(user, password)
+    await auditUserChange(req, 'user.reset_password', user)
 
     return res.json({
       status: 'success',
@@ -137,6 +157,7 @@ const UsersAdminControllers = {
     }
 
     await usersService.deleteOneOrFail(id)
+    await auditUserChange(req, 'user.delete', id)
 
     return res.json({ status: 'success' })
   }

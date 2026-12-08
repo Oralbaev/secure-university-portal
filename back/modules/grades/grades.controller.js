@@ -5,6 +5,17 @@ const { Users } = require('../../models')
 const { canViewGrade, canManageGrades } = require('./helpers/access')
 const { gradeFromScore, calculateSummary } = require('./helpers/grade-scale')
 const ROLES = require('../users/helpers/roles')
+const auditService = require('../audit/audit.service')
+
+// Records who changed which grade record. Scores are not written to the log.
+const auditGrade = (req, action, gradeId, details) =>
+  auditService.record({
+    req,
+    action,
+    targetType: 'grade',
+    targetId: gradeId,
+    details
+  })
 
 const coursePopulate = [
   { path: 'course', select: 'code title credits teacher' }
@@ -171,6 +182,7 @@ const GradesControllers = {
       score
     })
     const grade = await loadGrade(created._id)
+    await auditGrade(req, 'grade.create', grade._id)
 
     return res.status(201).json({
       status: 'success',
@@ -213,6 +225,9 @@ const GradesControllers = {
       data: { $set: update },
       populate: coursePopulate
     })
+    await auditGrade(req, 'grade.update', grade._id, {
+      fields: Object.keys(update)
+    })
 
     return res.json({ status: 'success', grade: presentGrade(updated) })
   },
@@ -220,6 +235,7 @@ const GradesControllers = {
   remove: async (req, res) => {
     const grade = await loadGrade(req.params.id)
     await gradesService.deleteOneOrFail(grade._id)
+    await auditGrade(req, 'grade.delete', grade._id)
 
     return res.json({ status: 'success' })
   }
