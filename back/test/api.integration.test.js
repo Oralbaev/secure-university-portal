@@ -23,7 +23,8 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
   let models
   const ids = {}
   const tokens = {}
-  const PASSWORD = 'Integration-Test-Pass1'
+  // Random per run: the test users live only in a throwaway database.
+  const PASSWORD = crypto.randomBytes(18).toString('base64url')
 
   const api = async (method, url, { token, body, form } = {}) => {
     const headers = {}
