@@ -20,6 +20,7 @@ export default defineConfig({
       { text: 'Secure Coding & Secrets', link: '/secure-coding' },
       { text: 'Pipeline & Code Analysis', link: '/pipeline' },
       { text: 'Security Reports', link: '/security-reports' },
+      { text: 'Secrets Management', link: '/secrets-management' },
       { text: 'Troubleshooting', link: '/troubleshooting' },
     ],
   },

@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!index.js
+!config/
+!config/**
+!constants/
+!constants/**
+!helpers/
+!helpers/**
+!models/
+!models/**
+!modules/
+!modules/**
+!routes/
+!routes/**
+**/.env*

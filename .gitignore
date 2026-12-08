@@ -437,3 +437,6 @@ FodyWeavers.xsd
 
 # Generated security reports
 /security-reports/
+
+# Local Vault operator files
+/.vault-runtime/

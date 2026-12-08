@@ -1,0 +1,55 @@
+# Isolated integration fixture. Never use these accounts with real data.
+services:
+  vault-files:
+    volumes:
+      - demo-auth:/demo-auth
+
+  mongo:
+    image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+    command: ["mongod", "--bind_ip_all", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: demo-bootstrap
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /demo-auth/admin
+    volumes:
+      - demo-auth:/demo-auth:ro
+      - demo-mongo:/data/db
+      - ./infrastructure/vault/mongo-init.js:/docker-entrypoint-initdb.d/10-backend.js:ro
+    networks: [demo]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.runCommand({ hello: 1 }).ok === 1 ? 0 : 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./back
+      dockerfile: ../infrastructure/vault/Dockerfile.demo
+    environment:
+      SECRETS_PROVIDER: vault
+      NODE_ENV: production
+      PORT: "5001"
+    read_only: true
+    networks: [demo]
+    depends_on:
+      vault-agent:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    volumes:
+      - vault-rendered:/run/vault:ro
+      - ./infrastructure/vault/check-backend.cjs:/app/check-backend.cjs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/api/users/me').then(response => process.exit(response.status === 401 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+networks:
+  demo:
+    internal: true
+
+volumes:
+  demo-auth:
+  demo-mongo:

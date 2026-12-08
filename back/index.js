@@ -12,7 +12,7 @@ const app = express() // nosemgrep: javascript.express.security.audit.express-ch
 require('./models')
 
 mongoose.connect(config.MONGO_DB_URL).catch((err) => {
-  console.error('MongoDB connection failed:', err.message)
+  console.error('MongoDB connection failed:', config.SECRETS_PROVIDER === 'vault' ? err.name : err.message)
   process.exit(1)
 })
 
