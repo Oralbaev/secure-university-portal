@@ -43,6 +43,8 @@ The workflow builds once from tracked component files, with local dotenv files, 
 
 Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/backend` and `ghcr.io/<owner>/<repository>/frontend`. A SHA tag identifies the source commit. The registry manifest digest identifies immutable image content. Only the protected `main` push publication job has `packages: write`. A maintainer can set `GHCR_PUBLISH_ENABLED=true` in **Settings → Secrets and variables → Actions → Variables** after approval and a successful integrated run. Verify package visibility and grant only the intended consumers read access. For a private local pull, authenticate with an authorized package-read credential through standard input.
 
+[Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. The container workflow performs no deployment.
+
 ### Student 3 integration contract
 
 Production builds and DAST remain blocked until the teammate files arrive. The Vault demo Dockerfile stays an isolated verification fixture.

@@ -21,6 +21,7 @@ export default defineConfig({
       { text: 'Pipeline & Code Analysis', link: '/pipeline' },
       { text: 'Security Reports', link: '/security-reports' },
       { text: 'Secrets Management', link: '/secrets-management' },
+      { text: 'Infrastructure & Deployment', link: '/infrastructure' },
       { text: 'Troubleshooting', link: '/troubleshooting' },
     ],
   },

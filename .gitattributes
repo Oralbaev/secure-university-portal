@@ -1,0 +1,3 @@
+infrastructure/gcp/*.sh text eol=lf
+infrastructure/hardening/*.sh text eol=lf
+scripts/deploy.sh text eol=lf
