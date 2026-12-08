@@ -428,5 +428,9 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
+# Local AI coding agent instructions
+/AGENTS.md
+/REQUIREMENTS.md
+
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
