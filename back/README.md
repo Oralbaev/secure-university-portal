@@ -115,4 +115,4 @@ CI starts a MongoDB service container, so the integration suite runs on every pu
 
 ## Known scope
 
-The backend has user, product, course, grade, enrollment, timetable, attendance, request, inbox, student-file, and audit modules. The transcript and profile pages call the API. The timetable, requests, attendance, inbox, and student-files pages are not yet connected to their endpoints. Teachers can mark attendance, but grade entry remains admin-only as designed in the grades module. The rate limiter keeps state in process memory, and uploads use local disk; a multi-instance deployment would need a shared store and object storage.
+The backend has user, product, course, grade, enrollment, timetable, attendance, request, inbox, student-file, and audit modules. All dashboard pages in `front/` call these endpoints. Teachers can mark attendance, but grade entry remains admin-only as designed in the grades module. The rate limiter keeps state in process memory, and uploads use local disk; a multi-instance deployment would need a shared store and object storage.

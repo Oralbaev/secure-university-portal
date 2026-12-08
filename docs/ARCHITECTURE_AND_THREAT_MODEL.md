@@ -3,11 +3,11 @@
 **Status:** checkpoint-2 working document
 **Scope:** current repository snapshot on branch `main`
 **Method:** asset and trust-boundary review with STRIDE-style threat identification
-**Important limitation:** the backend now has APIs for enrollments, timetables, attendance, requests, inbox, student files, and an audit log. Only the transcript and profile pages are connected to the API so far.
+**Important limitation:** the backend now has APIs for enrollments, timetables, attendance, requests, inbox, student files, and an audit log. All dashboard pages use these APIs. No production deployment exists yet.
 
 ## 1. Project concept
 
-The project is a web-based university portal prototype. It is intended to let university users access academic and administrative services through role-protected accounts. The current implementation demonstrates login, a student dashboard, transcript data from the grades API, password changes, administrator user management, and academic-record management. Other academic pages are placeholders or use local sample data.
+The project is a web-based university portal prototype. It is intended to let university users access academic and administrative services through role-protected accounts. The current implementation demonstrates login, a student dashboard, transcript data from the grades API, password changes, administrator user management, academic-record management, timetables, attendance, student requests, a private inbox, and student file storage.
 
 ## 2. Team responsibilities
 
@@ -111,5 +111,5 @@ Risk ratings are initial qualitative priorities for this project and should be r
 - The backend defines Student, Teacher, Admin, Staff, and User roles. Teachers read grades and rosters and mark attendance only for their assigned courses; teacher grade submission is not implemented. Staff manage enrollments, timetables, and student requests but cannot change grades.
 - Courses, grades, enrollments, timetables, attendance, requests, inbox, student files, and the audit log have backend APIs with server-side role and record-ownership checks. Integration tests cover allowed and denied access against a real MongoDB.
 - The transcript page reads `/api/grades/me`, which demonstrates server-side grade privacy. The profile page reads `/api/users/me`.
-- Requests, attendance, inbox, timetable, and student-files screens are not yet connected to their APIs.
+- All dashboard screens (timetable, transcript, requests, attendance, inbox, student files) read live data from the API. The browser keeps the JWT in web storage (see T2).
 - CI runs backend unit tests, frontend lint/build, dependency audits, Semgrep SAST, and Gitleaks secret scanning. After feature-branch pushes were removed as a separate trigger, all six PR checks passed on `469746e`. GitHub's review API showed approval by `eskendir2006` on that head. `main` requires a pull request, one approval, an up-to-date branch, and all six checks, and dismisses stale approvals. The team chose local demonstration for now; production deployment and runtime controls are absent.
