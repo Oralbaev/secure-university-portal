@@ -91,9 +91,10 @@ const AuditLog: FC = () => {
           placeholder="Action, e.g. auth.login"
           value={actionInput}
           options={KNOWN_ACTIONS.map((value) => ({ value }))}
-          filterOption={(input, option) =>
-            String(option?.value ?? "").includes(input.toLowerCase())
-          }
+          showSearch={{
+            filterOption: (input, option) =>
+              String(option?.value ?? "").includes(input.toLowerCase()),
+          }}
           onChange={(value: string) => {
             setActionInput(value ?? "")
             if (!value) applyAction("")
@@ -122,7 +123,7 @@ const AuditLog: FC = () => {
       </Space>
 
       {error && (
-        <Alert type="error" showIcon message={errorText(error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={errorText(error)} style={{ marginBottom: 16 }} />
       )}
 
       <Table<AuditEvent>
