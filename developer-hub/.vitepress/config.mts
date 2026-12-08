@@ -19,6 +19,7 @@ export default defineConfig({
       { text: 'Development Workflow & Code Review', link: '/workflow' },
       { text: 'Secure Coding & Secrets', link: '/secure-coding' },
       { text: 'Pipeline & Code Analysis', link: '/pipeline' },
+      { text: 'Security Reports', link: '/security-reports' },
       { text: 'Troubleshooting', link: '/troubleshooting' },
     ],
   },

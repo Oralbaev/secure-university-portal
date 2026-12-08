@@ -10,6 +10,8 @@ On pull requests to `main` and pushes to `main`, the verification jobs run indep
 
 The backend and frontend lint jobs run the recommended SonarJS rules through ESLint. Run the same lint commands locally. SonarJS uses frontend TypeScript project information where rules need it.
 
+See [Security Reports](./security-reports.md) for the workflow summary and downloadable offline dashboard.
+
 ## Run checks locally
 
 From the repository root, using the locked dependencies and Semgrep 1.179.0:

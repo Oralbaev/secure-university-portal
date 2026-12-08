@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Security report</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #142639; background: #f3f6fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(68rem, 100% - 2rem); margin: 2rem auto 4rem; }
+    h1, h2, h3, p { margin: 0 0 .55rem; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
+    a { color: #164e89; }
+    code, dd, li, summary { overflow-wrap: anywhere; }
+    header, section { padding: clamp(1rem, 3vw, 1.65rem); border: 1px solid #ccd7e2; border-radius: .75rem; background: white; }
+    section, .controls, nav { margin-top: 1rem; }
+    nav { display: flex; gap: 1rem; }
+    .meta { color: #465a70; }
+    .badge { display: inline-block; margin-bottom: .55rem; padding: .2rem .65rem; border-radius: .4rem; font-weight: 700; background: #e9eff7; }
+    .badge[data-gate="Passed"] { color: #125238; background: #dff5e9; }
+    .badge[data-gate="Failed"] { color: #851b35; background: #fce4ea; }
+    .badge[data-gate="Incomplete"] { color: #684200; background: #fff1c8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem; }
+    .counter, .scan { margin: 0; padding: .6rem .8rem; border: 1px solid #d7e0e8; border-radius: .5rem; background: #f8fafc; }
+    .counter dd { margin: 0; font-size: 1.35rem; font-weight: 750; }
+    .scans { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin: .8rem 0; }
+    .scan h3 { font-size: .95rem; }
+    .scan p, .scan ul { margin: 0; font-size: .9rem; }
+    .controls label { display: block; margin-bottom: .25rem; font-weight: 600; }
+    input, select { width: 100%; padding: .5rem; border: 1px solid #74879a; border-radius: .4rem; color: inherit; background: white; font: inherit; }
+    :focus-visible { outline: 2px solid #19579d; outline-offset: 2px; }
+    .control-row { margin: .65rem 0 .2rem; }
+    details { margin-top: .55rem; border: 1px solid #ccd7e2; border-radius: .5rem; }
+    summary { padding: .7rem; font-weight: 650; cursor: pointer; }
+    .detail { padding: 0 .75rem .7rem; }
+    .detail dd { margin: 0 0 .55rem; }
+    .detail dt { font-weight: 650; }
+    [data-level="Critical"], [data-level="High"] { border-left: .35rem solid #a82d46; }
+    [data-level="Medium"] { border-left: .35rem solid #a56608; }
+    .empty { padding: .45rem 0; color: #465a70; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Security report</h1>
+    <p class="badge" id="gate"></p>
+    <p id="scan-status"></p>
+    <p class="meta">Commit <code id="commit"></code> · Scan time <time id="scanned"></time></p>
+    <p class="meta" id="secrets"></p>
+    <dl id="counters" class="grid" aria-label="Finding counts by severity"></dl>
+    <nav id="report-nav" aria-label="Report sections"></nav>
+    <noscript>Enable JavaScript to browse this offline report. The scanner files are also included in the artifact.</noscript>
+  </header>
+
+  <section class="controls" aria-label="Filter findings">
+    <label for="search">Search</label>
+    <input id="search" type="search" placeholder="Package, file, rule, or finding">
+    <div class="grid control-row">
+      <div><label for="severity">Severity</label><select id="severity"><option value="">All severities</option></select></div>
+      <div><label for="scanner">Scanner</label><select id="scanner"><option value="">All scanners</option></select></div>
+      <div><label for="component">Component</label><select id="component"><option value="">All components</option></select></div>
+      <div><label for="sort">Sort by severity</label><select id="sort"><option value="desc">Highest first</option><option value="asc">Lowest first</option></select></div>
+    </div>
+    <p id="matches" role="status" class="meta"></p>
+  </section>
+
+  <div id="scanner-sections"></div>
+</main>
+<script id="security-data" type="application/json">__SECURITY_DATA__</script>
+<script>
+  const data = JSON.parse(document.getElementById('security-data').textContent);
+  const byId = (id) => document.getElementById(id);
+  const element = (tag, text = '') => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  };
+  const findings = data.results.flatMap(({ findings, scanner, component }) =>
+    findings.map((finding) => ({ ...finding, scanner, component })));
+
+  byId('gate').textContent = 'Security gate: ' + data.gate;
+  byId('gate').dataset.gate = data.gate;
+  byId('scan-status').textContent = data.incomplete
+    ? 'Some scans or reports are incomplete. Counts reflect available findings.'
+    : 'Scan reports complete.';
+  byId('commit').textContent = data.commit;
+  byId('scanned').textContent = data.finishedAt;
+  if (data.secret) byId('secrets').textContent = 'Secret scan job: ' + data.secret + '. Secret findings are kept out of this report.';
+
+  function addOptions(id, labels) {
+    for (const label of labels) {
+      const option = element('option', label);
+      option.value = label;
+      byId(id).append(option);
+    }
+  }
+
+  addOptions('severity', data.severities);
+  const scanners = [...new Set(data.results.map(({ scanner }) => scanner))];
+  const headings = new Map([
+    ['SAST', 'SAST · Source code'], ['SCA', 'SCA · Dependencies'],
+    ['TRIVY', 'Trivy · Container vulnerabilities'], ['DAST', 'DAST · Temporary application'],
+  ]);
+  for (const scanner of scanners) {
+    if (!headings.has(scanner)) continue;
+    const id = scanner.toLowerCase();
+    const section = element('section');
+    section.id = id;
+    const checks = element('div');
+    checks.className = 'grid scans';
+    checks.id = id + '-scans';
+    const list = element('div');
+    list.id = id + '-findings';
+    section.append(element('h2', headings.get(scanner)), checks, list);
+    byId('scanner-sections').append(section);
+    const link = element('a', scanner);
+    link.href = '#' + id;
+    byId('report-nav').append(link);
+  }
+  addOptions('scanner', scanners);
+  addOptions('component', [...new Set(data.results.map(({ component }) => component))]);
+  for (const level of data.severities) {
+    const counter = element('div');
+    counter.className = 'counter';
+    counter.dataset.level = level;
+    counter.append(element('dt', level),
+      element('dd', findings.filter(({ severity }) => severity === level).length));
+    byId('counters').append(counter);
+  }
+
+  for (const scan of data.results) {
+    const card = element('article');
+    card.className = 'scan';
+    card.append(element('h3', scan.label), element('p', scan.state + ' · Gate ' + scan.gate.toLowerCase()));
+    if (scan.issues.length) {
+      const list = element('ul');
+      list.append(...scan.issues.map((issue) => element('li', issue)));
+      card.append(list);
+    }
+    byId(scan.scanner.toLowerCase() + '-scans').append(card);
+  }
+
+  function findingDetails(finding) {
+    const details = element('details');
+    details.dataset.level = finding.severity;
+    details.append(element('summary', finding.severity + ' · ' + finding.title + ' · ' + finding.component));
+    const body = element('div');
+    body.className = 'detail';
+    const fields = element('dl');
+    fields.append(element('dt', 'Location'), element('dd', finding.location));
+    if (finding.description) fields.append(element('dt', 'Description'), element('dd', finding.description));
+    fields.append(element('dt', 'Remediation'),
+      element('dd', finding.remediation || 'The scanner supplied no remediation guidance.'));
+    body.append(fields);
+
+    if (finding.links.length) {
+      const list = element('ul');
+      for (const { title, url, severity, range } of finding.links) {
+        const item = element('li');
+        const label = title || 'Advisory reference';
+        if (/^https?:\/\//i.test(url)) {
+          const link = element('a', label);
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          item.append(link);
+        } else {
+          item.textContent = label;
+        }
+        if (severity || range) item.append(' · ' + [severity, range].filter(Boolean).join(' · '));
+        list.append(item);
+      }
+      body.append(list);
+    }
+    details.append(body);
+    return details;
+  }
+
+  function render() {
+    const query = byId('search').value.trim().toLowerCase();
+    const selected = findings.filter((finding) =>
+      ['scanner', 'severity', 'component'].every((field) => !byId(field).value || finding[field] === byId(field).value) &&
+      JSON.stringify(finding).toLowerCase().includes(query));
+    const direction = byId('sort').value === 'asc' ? -1 : 1;
+    const rank = (finding) => data.severities.indexOf(finding.severity);
+    selected.sort((a, b) => direction * (rank(a) - rank(b)) || a.title.localeCompare(b.title));
+    byId('matches').textContent = selected.length + ' of ' + findings.length + ' findings shown';
+
+    for (const scanner of scanners) {
+      const container = byId(scanner.toLowerCase() + '-findings');
+      const visible = selected.filter((finding) => finding.scanner === scanner);
+      if (visible.length) {
+        container.replaceChildren(...visible.map(findingDetails));
+      } else {
+        const hasFindings = findings.some((finding) => finding.scanner === scanner);
+        const incomplete = data.results.some((scan) => scan.scanner === scanner && scan.issues.length);
+        const text = hasFindings ? 'No findings match the filters.' :
+          incomplete ? 'No findings are available for the incomplete scan results.' : 'No findings reported.';
+        const empty = element('p', text);
+        empty.className = 'empty';
+        container.replaceChildren(empty);
+      }
+    }
+  }
+
+  byId('search').addEventListener('input', render);
+  for (const id of ['severity', 'scanner', 'component', 'sort']) byId(id).addEventListener('change', render);
+  render();
+</script>
+</body>
+</html>

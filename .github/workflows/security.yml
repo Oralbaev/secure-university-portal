@@ -31,7 +31,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [back, front, developer-hub]
+        include:
+          - directory: back
+            component: backend
+          - directory: front
+            component: frontend
+          - directory: developer-hub
+            component: developer-hub
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -43,7 +49,26 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.directory }}/package-lock.json
       - run: npm ci
-      - run: npm audit --audit-level=high
+      - name: Audit dependencies
+        env:
+          REPORT_ID: sca-${{ matrix.component }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+          status=0
+          npm audit --audit-level=high --json > "$RUNNER_TEMP/security-raw/$REPORT_ID.json" || status=$?
+          printf '{"exitCode":%s,"finishedAt":"%s"}\n' "$status" "$(date -u +%FT%TZ)" > "$RUNNER_TEMP/security-input/$REPORT_ID.status.json"
+          exit "$status"
+      - name: Prepare dependency report
+        if: ${{ !cancelled() }}
+        run: node ../scripts/security/report.cjs prepare sca-${{ matrix.component }} "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+      - name: Upload dependency report input
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-input-${{ github.run_attempt }}-sca-${{ matrix.component }}
+          path: ${{ runner.temp }}/security-input/
+          if-no-files-found: ignore
+          retention-days: 2
 
   sast:
     name: Semgrep Community Edition
@@ -52,4 +77,61 @@ jobs:
       image: semgrep/semgrep:1.179.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: semgrep scan --config auto --error
+      - name: Scan with Semgrep
+        run: |
+          mkdir -p "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+          status=0
+          semgrep scan --config auto --error --json --output "$RUNNER_TEMP/security-raw/sast.json" \
+            --sarif-output "$RUNNER_TEMP/security-raw/sast.sarif" || status=$?
+          printf '{"exitCode":%s,"finishedAt":"%s"}\n' "$status" "$(date -u +%FT%TZ)" > "$RUNNER_TEMP/security-input/sast.status.json"
+          exit "$status"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+      - name: Prepare Semgrep reports
+        if: ${{ !cancelled() }}
+        run: node scripts/security/report.cjs prepare sast "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+      - name: Upload Semgrep report inputs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-input-${{ github.run_attempt }}-sast
+          path: ${{ runner.temp }}/security-input/
+          if-no-files-found: ignore
+          retention-days: 2
+
+  reports:
+    name: Security reports
+    needs: [sast, dependencies, secrets]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Download scan reports
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: security-input-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/security-input/
+          merge-multiple: true
+      - name: Write summary and offline report
+        if: ${{ !cancelled() }}
+        env:
+          SAST_JOB_RESULT: ${{ needs.sast.result }}
+          SCA_JOB_RESULT: ${{ needs.dependencies.result }}
+          SECRET_JOB_RESULT: ${{ needs.secrets.result }}
+        run: node scripts/security/report.cjs build "$RUNNER_TEMP/security-input" "$RUNNER_TEMP/security-reports"
+      - name: Upload combined security reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-reports
+          path: ${{ runner.temp }}/security-reports/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
