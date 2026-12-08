@@ -1,0 +1,231 @@
+name: Container delivery
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Container build and Trivy (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, frontend]
+    env:
+      COMPONENT: ${{ matrix.component }}
+      TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Build and archive exact source image
+        run: |
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports" "$RUNNER_TEMP/trivy-json"
+          node scripts/delivery/images.cjs context "$COMPONENT" "$RUNNER_TEMP/context.tar"
+          image="uninet-$COMPONENT:$GITHUB_SHA"
+          docker build --provenance=false --sbom=false --file Dockerfile --tag "$image" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            - < "$RUNNER_TEMP/context.tar"
+          docker image save --output "$RUNNER_TEMP/image/image.tar" "$image"
+      - name: Scan the saved archive and enforce the vulnerability gate
+        run: |
+          archive="$RUNNER_TEMP/image/image.tar"
+          result="$RUNNER_TEMP/trivy-json/trivy.json"
+          image_id=$(node scripts/delivery/images.cjs config-id "$archive")
+          status=0
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$archive,target=/scan/image.tar,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/trivy-json,target=/results" \
+            "$TRIVY_IMAGE" image --input /scan/image.tar --scanners vuln --list-all-pkgs \
+            --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 0 --format json \
+            --no-progress --timeout 8m --output /results/trivy.json || status=$?
+          report_status=0
+          node scripts/delivery/report.cjs trivy "$result" "$RUNNER_TEMP/reports" "$COMPONENT" "$image_id" "$status" || report_status=$?
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          exit "$report_status"
+      - name: Save validated image identity
+        run: node scripts/delivery/images.cjs seal "$COMPONENT" "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports/trivy-$COMPONENT.status.json"
+      - name: Upload validated image archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: delivery-image-${{ github.run_attempt }}-${{ matrix.component }}
+          path: ${{ runner.temp }}/image/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+      - name: Upload available Trivy evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: delivery-report-${{ github.run_attempt }}-trivy-${{ matrix.component }}
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: ignore
+          retention-days: 2
+
+  dast:
+    name: DAST security gate
+    needs: images
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      IMAGE_GATE: ${{ needs.images.result }}
+      DAST_PROJECT_NAME: uninet-dast-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Fetch exact validated archives
+        if: ${{ needs.images.result == 'success' && hashFiles('infrastructure/dast/ci.sh') != '' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: delivery-image-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/images/
+      - name: Run teammate DAST adapter or report the blocked gate
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/zap" "$RUNNER_TEMP/reports"
+          identities="$RUNNER_TEMP/identities.json"
+          status=66
+          if [ "$IMAGE_GATE" = success ] && [ -f infrastructure/dast/ci.sh ]; then
+            status=3
+            if node scripts/delivery/images.cjs load "$RUNNER_TEMP/images" > "$identities"; then
+              export DAST_BACKEND_IMAGE="uninet-backend:$GITHUB_SHA" DAST_FRONTEND_IMAGE="uninet-frontend:$GITHUB_SHA"
+              export DAST_BACKEND_IMAGE_ID DAST_FRONTEND_IMAGE_ID
+              DAST_BACKEND_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$DAST_BACKEND_IMAGE")
+              DAST_FRONTEND_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$DAST_FRONTEND_IMAGE")
+              touch "$RUNNER_TEMP/dast-started"
+              status=0
+              timeout 12m bash infrastructure/dast/ci.sh scan "$RUNNER_TEMP/zap" || status=$?
+            fi
+          else
+            echo "::error::BLOCKED: validated production images and the Student 3 DAST adapter are required."
+          fi
+          report_status=0
+          node scripts/delivery/report.cjs dast "$RUNNER_TEMP/zap" "$RUNNER_TEMP/reports" "$identities" "$status" || report_status=$?
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          exit "$report_status"
+      - name: Clean up temporary application
+        if: ${{ always() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/dast-started" ]; then
+            timeout 2m bash infrastructure/dast/ci.sh cleanup
+          fi
+      - name: Upload available DAST evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: delivery-report-${{ github.run_attempt }}-dast
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: error
+          retention-days: 2
+
+  reports:
+    name: Container security reports
+    needs: [images, dast]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: delivery-report-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/report-input/
+          merge-multiple: true
+      - name: Summarize available reports
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE_JOB_RESULT: ${{ needs.images.result }}
+          DAST_JOB_RESULT: ${{ needs.dast.result }}
+        run: node scripts/delivery/report.cjs dashboard "$RUNNER_TEMP/report-input" "$RUNNER_TEMP/delivery-security-reports"
+      - name: Preserve combined reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: delivery-security-reports
+          path: ${{ runner.temp }}/delivery-security-reports/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  required-checks:
+    name: Verify mandatory checks for release
+    needs: [images, dast, reports]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GHCR_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Verify existing checks for this exact main commit
+        env:
+          RELEASE_CHECK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/delivery/required-checks.cjs
+
+  publish:
+    name: Publish validated images to GHCR
+    needs: [images, dast, reports, required-checks]
+    if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GHCR_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: delivery-image-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/images/
+      - name: Isolate registry credentials
+        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/release-docker-config" >> "$GITHUB_ENV"
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish exact archives and record immutable digests
+        run: node scripts/delivery/images.cjs publish "$RUNNER_TEMP/images" "$RUNNER_TEMP/release"
+      - name: Remove registry credentials
+        if: ${{ always() }}
+        run: |
+          if [ -n "${DOCKER_CONFIG:-}" ]; then docker logout ghcr.io; fi
+      - name: Upload release manifest
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: container-release
+          path: ${{ runner.temp }}/release/release.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
