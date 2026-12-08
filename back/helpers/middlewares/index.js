@@ -28,6 +28,24 @@ async function errorHandler(err, req, res, next) {
     return next(err)
   }
 
+  if (err.name === 'MulterError') {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE'
+    return res.status(tooLarge ? 413 : 400).send({
+      err: tooLarge ? 'File is too large' : 'Invalid upload',
+      code: err.code
+    })
+  }
+
+  // Malformed JSON or an oversized body from express.json()
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).send({ err: 'Malformed JSON', code: 'INVALID_JSON' })
+  }
+  if (err.type === 'entity.too.large') {
+    return res
+      .status(413)
+      .send({ err: 'Request body is too large', code: 'PAYLOAD_TOO_LARGE' })
+  }
+
   if (err.status && err.status < 500) {
     return res
       .status(err.status)

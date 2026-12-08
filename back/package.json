@@ -9,6 +9,7 @@
     "seed:student": "node scripts/seed-student.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:academics": "node scripts/seed-academics.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "migrate:users": "node scripts/migrate-users.js",
     "test": "node --test",
     "lint": "eslint . --max-warnings 0"

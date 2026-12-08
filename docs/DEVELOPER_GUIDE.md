@@ -51,7 +51,7 @@ The frontend scripts are:
 - `npm run lint`
 - `npm run build`
 
-Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint` and `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, and student/teacher/admin grade-access rules. API and database integration tests remain future work.
+Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint` and `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, student/teacher/admin grade-access rules, the shared record-access policy, rate limiting, security headers, and upload type checks. `test/api.integration.test.js` runs the HTTP API against MongoDB when `TEST_MONGO_URL` points at a disposable server; CI provides one through a MongoDB service container.
 
 ## 3. Secrets and local data
 

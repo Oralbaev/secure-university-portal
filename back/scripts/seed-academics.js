@@ -1,6 +1,6 @@
 const mongoose = require('mongoose')
 const config = require('../config')
-const { Users, Courses, Grades } = require('../models')
+const { Users, Courses, Grades, Enrollments } = require('../models')
 const ROLES = require('../modules/users/helpers/roles')
 
 const demoCourses = [
@@ -104,6 +104,17 @@ async function seedAcademics() {
         isDeleted: false
       },
       { $set: { score: demoScores[course.code], isDeleted: false } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    )
+    // Enrollment drives the student's timetable, attendance and contacts.
+    await Enrollments.findOneAndUpdate(
+      {
+        student: student._id,
+        course: savedCourse._id,
+        semester,
+        isDeleted: false
+      },
+      { $set: { status: 'enrolled', isDeleted: false } },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     )
     gradeCount++
