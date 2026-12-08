@@ -7,7 +7,14 @@ const models = [
   require('../modules/products/products.model'),
   require('../modules/users/users.model'),
   require('../modules/courses/courses.model'),
-  require('../modules/grades/grades.model')
+  require('../modules/grades/grades.model'),
+  require('../modules/enrollments/enrollments.model'),
+  require('../modules/schedule/schedule.model'),
+  require('../modules/attendance/attendance.model'),
+  require('../modules/requests/requests.model'),
+  require('../modules/messages/messages.model'),
+  require('../modules/files/files.model'),
+  require('../modules/audit/audit.model')
 ]
 
 models.forEach((model) => {

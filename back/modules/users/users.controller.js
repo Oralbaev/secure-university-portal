@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken')
 const usersService = require('./users.service')
 const config = require('../../config')
 const { hashPassword, verifyPassword } = require('../../helpers/utils/password')
+const auditService = require('../audit/audit.service')
 
 const UsersControllers = {
   login: async (req, res) => {
@@ -16,6 +17,13 @@ const UsersControllers = {
       user.status !== 'active' ||
       !(await verifyPassword(req.body.password, user.passwordHash))
     ) {
+      await auditService.record({
+        req,
+        action: 'auth.login',
+        outcome: 'failure',
+        actor: user?._id,
+        actorUsername: username
+      })
       return res.status(401).json({
         status: 'error',
         message: 'Invalid username or password'
@@ -27,6 +35,13 @@ const UsersControllers = {
       config.SECRET_KEY,
       { expiresIn: config.JWT_EXPIRES_IN }
     )
+
+    await auditService.record({
+      req,
+      action: 'auth.login',
+      actor: user._id,
+      actorUsername: username
+    })
 
     return res.json({
       status: 'success',
@@ -46,6 +61,7 @@ const UsersControllers = {
       { _id: req.user._id },
       { $inc: { tokenVersion: 1 } }
     )
+    await auditService.record({ req, action: 'auth.logout' })
     return res.json({ status: 'success' })
   },
   currentUser: async (req, res) => {
@@ -61,6 +77,11 @@ const UsersControllers = {
       select: ['+passwordHash']
     })
     if (!(await verifyPassword(req.body.currentPassword, user?.passwordHash))) {
+      await auditService.record({
+        req,
+        action: 'auth.change_password',
+        outcome: 'failure'
+      })
       return res.status(400).json({
         status: 'error',
         message: 'Current password is incorrect'
@@ -83,6 +104,7 @@ const UsersControllers = {
       config.SECRET_KEY,
       { expiresIn: config.JWT_EXPIRES_IN }
     )
+    await auditService.record({ req, action: 'auth.change_password' })
     return res.json({ status: 'success', token })
   }
 }

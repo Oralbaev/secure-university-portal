@@ -8,14 +8,39 @@ const {
   loginSchema,
   adminCreateSchema,
   adminUpdateSchema,
+  adminListSchema,
   adminIdSchema,
   resetPasswordSchema,
   changePasswordSchema
 } = require('./users.validator')
 const { wrapAsync } = require('../../helpers/middlewares')
+const { createRateLimiter } = require('../../helpers/middlewares/security')
 const router = express.Router()
 
-router.post('/login', validate(loginSchema), wrapAsync(UsersControllers.login))
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+
+// Slows password guessing against one account from one address...
+const loginAccountLimiter = createRateLimiter({
+  windowMs: LOGIN_WINDOW_MS,
+  max: 10,
+  key: (req) =>
+    `${req.ip}|${String(req.body?.username || '').trim().toLowerCase()}`,
+  code: 'LOGIN_RATE_LIMITED'
+})
+// ...and spraying many accounts from one address.
+const loginIpLimiter = createRateLimiter({
+  windowMs: LOGIN_WINDOW_MS,
+  max: 50,
+  code: 'LOGIN_RATE_LIMITED'
+})
+
+router.post(
+  '/login',
+  loginIpLimiter,
+  loginAccountLimiter,
+  validate(loginSchema),
+  wrapAsync(UsersControllers.login)
+)
 router.get('/me', requireUser, wrapAsync(UsersControllers.currentUser))
 router.post('/logout', requireUser, wrapAsync(UsersControllers.logout))
 router.post(
@@ -24,7 +49,12 @@ router.post(
   validate(changePasswordSchema),
   wrapAsync(UsersControllers.changePassword)
 )
-router.get('/admin/users', requireAdmin, wrapAsync(UsersAdminControllers.list))
+router.get(
+  '/admin/users',
+  requireAdmin,
+  validate(adminListSchema),
+  wrapAsync(UsersAdminControllers.list)
+)
 router.post(
   '/admin/users',
   requireAdmin,
@@ -50,4 +80,8 @@ router.delete(
   wrapAsync(UsersAdminControllers.remove)
 )
 
-module.exports = { name: 'users', router }
+module.exports = {
+  name: 'users',
+  router,
+  loginLimiters: [loginIpLimiter, loginAccountLimiter]
+}

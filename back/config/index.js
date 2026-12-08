@@ -1,4 +1,6 @@
-require('dotenv').config()
+const path = require('path')
+
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') })
 
 const config = {
   SECRET_KEY: process.env.SECRET_KEY,
@@ -17,7 +19,18 @@ const config = {
   PS_CLOUD_URL: process.env.PS_CLOUD_URL,
   PS_CLOUD_ACCESS_KEY: process.env.PS_CLOUD_ACCESS_KEY,
   PS_CLOUD_SECRET_KEY: process.env.PS_CLOUD_SECRET_KEY,
-  TEMP_FILES_DIR: process.env.TEMP_FILES_DIR
+  TEMP_FILES_DIR: process.env.TEMP_FILES_DIR,
+  // Private storage for student file uploads. Never served statically.
+  UPLOAD_DIR: path.resolve(
+    __dirname,
+    '..',
+    process.env.UPLOAD_DIR || 'upload/student-files'
+  ),
+  MAX_UPLOAD_BYTES: Number(process.env.MAX_UPLOAD_BYTES) || 10 * 1024 * 1024,
+  JSON_BODY_LIMIT: process.env.JSON_BODY_LIMIT || '100kb',
+  // Set to the number of trusted reverse proxies (e.g. 1) so rate limiting
+  // sees the real client IP. Leave unset when the API is reached directly.
+  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0
 }
 
 if (
