@@ -1,4 +1,5 @@
 const config = require('../../config')
+const logger = require('../observability/logger')
 
 async function tgSendLog({ message, requestPath }) {
   if (!config.TELEGRAM_BOT_TOKEN || !config.TELEGRAM_CHAT_ID) {
@@ -69,13 +70,15 @@ async function errorHandler(err, req, res, next) {
     return res.status(400).send({ err: err.message, code: 'INVALID_INPUT' })
   }
 
-  console.error(err)
+  ;(req.log || logger).error({ err }, 'unhandled request error')
 
   if (config.NODE_ENV === 'production') {
     await tgSendLog({
       message: err.stack,
       requestPath: req?.path
-    }).catch((logErr) => console.error('Telegram log failed:', logErr.message))
+    }).catch((logErr) =>
+      logger.error({ err: logErr }, 'Telegram log failed')
+    )
   }
 
   return res

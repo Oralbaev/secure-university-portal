@@ -16,6 +16,18 @@ npm run dev
 
 Edit `.env` for local development if MongoDB or the frontend URL differs. Keep `NODE_ENV=development`. The API listens on port 5001 by default. Never use the example signing key or demo credentials in a deployed environment.
 
+## Operations endpoints
+
+- `GET /healthz` — liveness. Process is up; does not touch MongoDB.
+- `GET /readyz` — readiness. `200` when MongoDB answers a ping, `503` otherwise.
+- `GET /metrics` — Prometheus metrics (HTTP latency/counts, in-flight requests, Node.js default metrics, MongoDB up gauge).
+
+`/metrics` is unauthenticated and meant to be scraped over the internal
+monitoring network only; the container deployment must not publish it
+externally. Request logs are structured JSON (pino) with `authorization`,
+cookie, password and token fields redacted. Set `LOG_LEVEL` (`info` by default,
+`silent` in tests) to change verbosity.
+
 ## Identity and access
 
 - `POST /api/users/login` accepts `{ "username": "...", "password": "..." }` and returns a JWT on successful authentication.
