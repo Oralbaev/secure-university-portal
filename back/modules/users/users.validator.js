@@ -42,6 +42,10 @@ const adminListSchema = z.object({
   })
 })
 
+const studentSearchSchema = z.object({
+  query: z.object({ search: z.string().trim().max(64).optional() })
+})
+
 const adminIdSchema = z.object({
   params: z.object({ id: z.string().refine(isValidId) })
 })
@@ -60,6 +64,7 @@ module.exports = {
   adminCreateSchema,
   adminUpdateSchema,
   adminListSchema,
+  studentSearchSchema,
   adminIdSchema,
   resetPasswordSchema,
   changePasswordSchema

@@ -22,6 +22,8 @@ Every dashboard section reads live data from the API:
 | Attendance | `/api/attendance`, `/api/enrollments/courses/:id` | Students see their record; teachers/admins mark a day |
 | Inbox | `/api/messages` | Inbox/sent, unread badge, compose with suggested contacts |
 | Student files | `/api/files` | Upload, download, delete |
+| Enrollments (staff/admin) | `/api/enrollments`, `/api/users/students` | Pick course and semester, search students, enroll, remove |
+| Manage timetable (staff/admin) | `/api/schedule` | Add, edit and remove a course's weekly classes |
 
 The profile page reads `GET /api/users/me`.
 

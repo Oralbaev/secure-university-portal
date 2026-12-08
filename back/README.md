@@ -42,6 +42,7 @@ All routes below require a Bearer JWT. Identity always comes from the token, nev
 
 | Area | Method and path | Access |
 |---|---|---|
+| Student directory | `GET /api/users/students?search=` | Staff, admin: up to 20 active students, name fields only; search is matched literally |
 | Enrollments | `GET /api/enrollments/me` | Student: own active enrollments |
 | | `GET /api/enrollments/courses/:courseId` | Course teacher, staff, admin: course roster |
 | | `POST /api/enrollments` `{ studentId, courseId, semester }` | Staff, admin |

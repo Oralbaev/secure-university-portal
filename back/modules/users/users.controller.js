@@ -3,6 +3,8 @@ const usersService = require('./users.service')
 const config = require('../../config')
 const { hashPassword, verifyPassword } = require('../../helpers/utils/password')
 const auditService = require('../audit/audit.service')
+const { Users } = require('../../models')
+const ROLES = require('./helpers/roles')
 
 const UsersControllers = {
   login: async (req, res) => {
@@ -107,6 +109,41 @@ const UsersControllers = {
     await auditService.record({ req, action: 'auth.change_password' })
     return res.json({ status: 'success', token })
   }
+}
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Student directory for staff and admins, e.g. to enroll a student. Returns
+ * only public name fields, at most 20 active students.
+ */
+UsersControllers.searchStudents = async (req, res) => {
+  const filter = { role: ROLES.STUDENT, status: 'active', isDeleted: false }
+  const search = req.query.search
+  if (search) {
+    // Escaped so user input is matched literally, never as a pattern.
+    const pattern = new RegExp(escapeRegex(search), 'i')
+    filter.$or = [
+      { username: pattern },
+      { firstName: pattern },
+      { lastName: pattern }
+    ]
+  }
+
+  const students = await Users.find(filter)
+    .select('username firstName lastName')
+    .sort({ username: 1 })
+    .limit(20)
+
+  return res.json({
+    status: 'success',
+    students: students.map((student) => ({
+      id: student._id,
+      username: student.username,
+      firstName: student.firstName,
+      lastName: student.lastName
+    }))
+  })
 }
 
 const toPublicUser = (user) => ({

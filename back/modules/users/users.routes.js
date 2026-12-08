@@ -3,12 +3,15 @@ const UsersControllers = require('./users.controller')
 const UsersAdminControllers = require('./users.admin.controller')
 const requireUser = require('../../helpers/auth/requireUser')
 const requireAdmin = require('../../helpers/auth/requireAdmin')
+const requireRole = require('../../helpers/auth/requireRole')
+const ROLES = require('./helpers/roles')
 const { validate } = require('../../helpers/validate')
 const {
   loginSchema,
   adminCreateSchema,
   adminUpdateSchema,
   adminListSchema,
+  studentSearchSchema,
   adminIdSchema,
   resetPasswordSchema,
   changePasswordSchema
@@ -42,6 +45,12 @@ router.post(
   wrapAsync(UsersControllers.login)
 )
 router.get('/me', requireUser, wrapAsync(UsersControllers.currentUser))
+router.get(
+  '/students',
+  requireRole(ROLES.ADMIN, ROLES.STAFF),
+  validate(studentSearchSchema),
+  wrapAsync(UsersControllers.searchStudents)
+)
 router.post('/logout', requireUser, wrapAsync(UsersControllers.logout))
 router.post(
   '/change-password',

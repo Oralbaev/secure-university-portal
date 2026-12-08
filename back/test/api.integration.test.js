@@ -662,6 +662,44 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
     })
   })
 
+  describe('student directory', () => {
+    it('lets staff find students with public fields only', async () => {
+      const res = await api('GET', '/users/students?search=STUDENT', {
+        token: tokens.staff
+      })
+      assert.equal(res.status, 200)
+      assert.deepEqual(
+        res.data.students.map((s) => s.username),
+        ['student1', 'student2', 'student3']
+      )
+      assert.deepEqual(Object.keys(res.data.students[0]).sort(), [
+        'firstName',
+        'id',
+        'lastName',
+        'username'
+      ])
+
+      // Only students are listed, even when the search matches others.
+      const teachers = await api('GET', '/users/students?search=teacher', {
+        token: tokens.admin
+      })
+      assert.equal(teachers.data.students.length, 0)
+    })
+
+    it('matches search text literally and is closed to other roles', async () => {
+      const pattern = await api('GET', '/users/students?search=.*', {
+        token: tokens.staff
+      })
+      assert.equal(pattern.status, 200)
+      assert.equal(pattern.data.students.length, 0)
+
+      for (const role of ['student1', 'teacher1']) {
+        const res = await api('GET', '/users/students', { token: tokens[role] })
+        assert.equal(res.status, 403, role)
+      }
+    })
+  })
+
   describe('account lifecycle', () => {
     it('a deactivated account loses access immediately', async () => {
       const before = await api('GET', '/users/me', { token: tokens.student3 })
