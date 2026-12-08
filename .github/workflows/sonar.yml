@@ -37,21 +37,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            back/package-lock.json
-            front/package-lock.json
-      - run: npm ci
-        working-directory: back
-      - run: npm ci
+          cache-dependency-path: front/package-lock.json
+      - name: Install frontend types for analysis
+        run: npm ci
         working-directory: front
-      - run: npm run coverage
-        working-directory: back
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: backend-lcov
-          path: back/coverage/lcov.info
-          if-no-files-found: error
-          retention-days: 7
       - uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

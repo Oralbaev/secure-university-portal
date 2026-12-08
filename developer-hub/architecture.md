@@ -6,7 +6,6 @@
 | `back/test/` | Node test runner suites for validation, passwords, authorization, and grades |
 | `front/` | React and TypeScript UI built with Vite |
 | `developer-hub/` | VitePress developer documentation |
-| `security/` | Project Semgrep rules and synthetic scanner fixtures |
 | `.github/workflows/` | Quality, security, SonarQube Cloud, and documentation checks |
 | `docs/` | Team evidence, architecture, and threat model |
 

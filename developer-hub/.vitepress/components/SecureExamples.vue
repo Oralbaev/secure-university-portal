@@ -4,31 +4,27 @@ import { ref } from 'vue';
 const examples = [
   {
     label: 'JWT signing',
-    rule: 'uninet-jwt-literal-key',
     insecure: "jwt.sign(payload, 'fixture-only');",
     secure: 'jwt.sign(payload, config.SECRET_KEY);',
-    explanation: 'The rule matches a literal string in the signing key argument. Load the key through the shared configuration.',
+    explanation: 'Load the signing key through shared configuration to keep it out of source and allow key rotation.',
   },
   {
     label: 'Credential logging',
-    rule: 'uninet-sensitive-console-argument',
     insecure: "console.warn('Password', user.password);",
     secure: "console.info('Password change completed', user.id);",
-    explanation: 'The rule matches selected direct credential arguments. Log an operation and outcome without credential values.',
+    explanation: 'Log the operation and outcome while keeping credential values out of logs.',
   },
   {
     label: 'MongoDB filters',
-    rule: 'uninet-raw-request-filter',
     insecure: 'Users.findOne(req.query);',
     secure: 'Users.findOne({ username: validatedUsername });',
-    explanation: 'The rule matches selected filter calls that receive a raw request object. Validate fields and construct the filter explicitly.',
+    explanation: 'Validate the request fields and construct the database filter from the fields you expect.',
   },
   {
     label: 'Environment settings',
-    rule: 'ESLint no-restricted-properties',
     insecure: 'const signingKey = process.env.SECRET_KEY;',
     secure: "const config = require('../../config');\nconst signingKey = config.SECRET_KEY;",
-    explanation: 'Module code reads configuration through the shared config so environment handling stays centralized.',
+    explanation: 'ESLint no-restricted-properties enforces access through shared configuration in backend modules.',
   },
 ];
 const selected = ref(examples[0]);
@@ -36,21 +32,21 @@ const selected = ref(examples[0]);
 
 <template>
   <div class="examples">
-    <div class="controls" role="group" aria-label="Select a project rule">
+    <div class="controls" role="group" aria-label="Select a secure coding topic">
       <button
         v-for="example in examples"
-        :key="example.rule"
+        :key="example.label"
         type="button"
-        :aria-pressed="selected.rule === example.rule"
+        :aria-pressed="selected.label === example.label"
         @click="selected = example"
       >
         {{ example.label }}
       </button>
     </div>
-    <p role="status"><code>{{ selected.rule }}</code> {{ selected.explanation }}</p>
+    <p role="status">{{ selected.explanation }}</p>
     <div class="snippets">
       <figure>
-        <figcaption>Flagged example</figcaption>
+        <figcaption>Insecure example</figcaption>
         <pre><code>{{ selected.insecure }}</code></pre>
       </figure>
       <figure>

@@ -49,5 +49,4 @@ Open the local URL printed by VitePress. For a production build, run `npm run do
 - `front/` — React, TypeScript, and Vite web client.
 
 - `developer-hub/` — VitePress developer site.
-- `security/` — Project Semgrep rules and synthetic rule fixtures.
 - `.github/workflows/` — CI and Pages configuration.

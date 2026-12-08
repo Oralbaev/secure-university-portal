@@ -51,7 +51,7 @@ The frontend scripts are:
 - `npm run lint`
 - `npm run build`
 
-Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint`, `npm test`, and `npm run coverage` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, and student/teacher/admin grade-access rules. API and database integration tests remain future work.
+Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint` and `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, and student/teacher/admin grade-access rules. API and database integration tests remain future work.
 
 ## 3. Secrets and local data
 
@@ -85,35 +85,30 @@ Reviewers should check:
 
 ## 6. Current automation status
 
-The repository now contains GitHub Actions workflows for backend tests, frontend lint/build, npm dependency audits, Semgrep SAST, and Gitleaks secret scanning. The workflow files are in `.github/workflows/`. On feature branches, checks run for pull requests; push-triggered checks run on `main`. This avoids running the same six jobs twice for every feature-branch push and PR update. The first GitHub run exposed fixable frontend advisories and Semgrep findings. After updating the lockfile, allowlisting module loading, adding Dependabot cooldowns, and documenting why cookie-based CSRF protection does not apply to the Bearer-token auth flow, local tests, lint/build, and dependency audits passed on 2026-10-22. All six PR checks passed on commit `469746e`; use the live PR link for the latest head and review state. Branch protection on `main` requires a pull request, one approval, an up-to-date branch, and all six jobs, and dismisses stale approvals.
+GitHub Actions runs backend lint and tests, frontend lint and build, dependency audits, Semgrep, Gitleaks, SonarQube Cloud and the Developer Hub build on PRs to `main` and pushes to `main`. Dependabot handles dependency updates. Keep the existing branch protection and review requirements. See [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) for historical results and the current PR for its checks.
 
 ## 7. SonarQube Cloud setup (pending)
 
 1. In SonarQube Cloud (EU), connect the organization to GitHub using the SonarQube Cloud GitHub App and import this repository. Verify the project's main branch is `main` and select a plan that supports the required PR analysis.
 2. In the Sonar project, open **Administration → Analysis Method** and turn off Automatic Analysis. In GitHub, open **Settings → Secrets and variables → Actions**. Add repository variables `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` from Sonar's project setup, and an analysis token as the repository secret `SONAR_TOKEN`. Keep sending secrets to workflows from fork pull requests disabled.
-3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication, security hotspots, and coverage. Then verify the **New Code** gate on a trusted PR to `main`. If the first PR needs a main-branch baseline, use a maintainer-approved rollout under the existing required checks, then verify Sonar on a follow-up trusted PR before requiring the new check. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
+3. Have an authorized maintainer run the workflow on `main` to establish its baseline. Inspect **Overall Code** for reliability, maintainability, duplication and security hotspots. Then verify the **New Code** gate on a trusted PR to `main`. If the first PR needs a main-branch baseline, use a maintainer-approved rollout under the existing required checks, then verify Sonar on a follow-up trusted PR before requiring the new check. Missing configuration or a fork/Dependabot PR produces a pending-setup error. For a fork or Dependabot change, a trusted maintainer should review the entire change (including workflows, code, and dependencies), put the reviewed commits on a branch in this repository, and open a replacement PR to `main` for secret-backed analysis.
 4. After genuine successful runs, add **SonarQube Cloud analysis and Quality Gate** to the required status checks for `main` in **Settings → Rules → Rulesets** or the existing branch protection rule. Keep existing checks and the selected Quality Gate thresholds.
 
-Run `npm run coverage` in `back/` to generate `back/coverage/lcov.info` from the Node test suite. Sonar analyzes both applications and uses the LCOV report for backend coverage. The frontend currently has no automated test suite or coverage report. Remote analysis, findings and the Quality Gate are pending.
+Sonar analyzes both applications. In SonarQube Cloud, check **Administration → General Settings** for any old JavaScript/TypeScript coverage report path and clear it if present. Check the assigned **Quality Gate** for coverage conditions. CI supplies no coverage data, so an applicable condition can fail. Keep the gate and thresholds in place and resolve any conflict with the project owner or instructor before marking the gate verified. Remote analysis and gate verification are pending.
 
-## 8. Project security rules
+## 8. Security checks
 
-Run these commands from the repository root using Semgrep **1.179.0**, the same version as CI. Run the ESLint policy fixture with `npm --prefix back test -- test/config-policy.test.js`.
+Use Semgrep **1.179.0** to match CI. Run from the repository root:
 
 ```sh
-semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js
-semgrep scan --config security/semgrep.yml --error back/modules
-semgrep scan --config auto --error --exclude 'security/fixtures/**'
+semgrep scan --config auto --error
+gitleaks git --redact .
+npm --prefix back audit --audit-level=high
+npm --prefix front audit --audit-level=high
+npm --prefix developer-hub audit --audit-level=high
 ```
 
-| Rule | Matched pattern in backend modules | Fix |
-| --- | --- | --- |
-| `uninet-jwt-literal-key` | A string literal supplied as the second argument of `jwt.sign`. | Use `config.SECRET_KEY` from the shared backend config. |
-| `uninet-sensitive-console-argument` | Direct credential arguments to common `console` methods, such as `token` or `user.passwordHash`. | Log a non-sensitive action and outcome. Review interpolated or nested values separately. |
-| `uninet-raw-request-filter` | Direct use of `req.body`, `req.query` or `req.params` as a filter in listed MongoDB-style calls, including the service `filter` field. | Validate the request and explicitly select fields for the filter. |
-| ESLint `no-restricted-properties` | Reading `process.env` from application modules. | Expose the setting through `back/config/index.js` and import it from there. |
-
-Deliberately insecure synthetic examples live only under `security/fixtures/`. The auto scan excludes that directory, Sonar only indexes application folders, and the custom scan targets `back/modules`. Gitleaks still scans repository history. These rules cover the listed syntax patterns. Keep reviewing aliases, nested values, authorization and data flow.
+The backend ESLint rule `no-restricted-properties` requires modules to use `back/config/index.js` instead of reading `process.env` directly. The backend test suite exercises both accepted and rejected code.
 
 ## 9. Developer Hub and GitHub Pages
 

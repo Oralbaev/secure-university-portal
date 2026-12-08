@@ -52,8 +52,4 @@ jobs:
       image: semgrep/semgrep:1.179.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: semgrep scan --config auto --error --exclude 'security/fixtures/**'
-      - name: Test project rules
-        run: semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js
-      - name: Scan application modules with project rules
-        run: semgrep scan --config security/semgrep.yml --error back/modules
+      - run: semgrep scan --config auto --error

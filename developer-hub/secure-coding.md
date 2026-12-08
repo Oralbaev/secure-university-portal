@@ -8,10 +8,10 @@ Keep local secrets in ignored environment files and CI secrets in GitHub Actions
 
 Validate request fields at the route boundary, check role and record ownership on the server, and keep sensitive values out of logs and error responses.
 
-## Project rules with examples
+## Secure coding examples
 
-Select a rule to see what it matches and how to make the change safely. The rules cover the shown syntax. Review wider data flow and authorization in the PR.
+Select a topic to compare the examples. Backend ESLint enforces use of shared configuration in application modules.
 
 <SecureExamples />
 
-See [Pipeline & Code Analysis](./pipeline.md#run-checks-locally) for rule test and scan commands.
+See [Pipeline & Code Analysis](./pipeline.md#run-checks-locally) for lint and scan commands.

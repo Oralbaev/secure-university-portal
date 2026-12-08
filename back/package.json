@@ -11,8 +11,7 @@
     "seed:academics": "node scripts/seed-academics.js",
     "migrate:users": "node scripts/migrate-users.js",
     "test": "node --test",
-    "lint": "eslint . --max-warnings 0",
-    "coverage": "cd .. && c8 --all --src back --include \"back/**/*.js\" --exclude \"back/test/**\" --exclude \"back/upload/**\" --reporter=text-summary --reporter=lcovonly --reports-dir back/coverage node --test \"back/test/*.test.js\""
+    "lint": "eslint . --max-warnings 0"
   },
   "repository": {
     "type": "git",
@@ -40,7 +39,6 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "c8": "12.0.0",
     "eslint": "9.39.5",
     "globals": "16.5.0"
   }

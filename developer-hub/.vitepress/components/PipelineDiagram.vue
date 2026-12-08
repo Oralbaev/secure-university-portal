@@ -14,9 +14,9 @@ const checks = [
   },
   {
     name: 'Semgrep Community Edition',
-    description: 'Semgrep runs registry rules, tests local rule fixtures and scans backend modules with the project rules.',
-    failure: 'Review the matched rule or correct a failed fixture expectation.',
-    command: 'semgrep scan --config security/semgrep.yml --error back/modules',
+    description: 'Semgrep scans the repository using registry rules.',
+    failure: 'Review the matched rule and fix the flagged code.',
+    command: 'semgrep scan --config auto --error',
   },
   {
     name: 'npm audit',
@@ -32,9 +32,8 @@ const checks = [
   },
   {
     name: 'SonarQube Cloud analysis and Quality Gate',
-    description: 'The scanner covers both applications and imports backend LCOV. The hosted gate blocks on failure.',
+    description: 'Sonar scans both applications. GitHub Actions waits for the Quality Gate result.',
     failure: 'Check trusted-branch configuration or investigate the failed conditions in SonarQube Cloud.',
-    command: 'npm --prefix back run coverage',
   },
   {
     name: 'Developer Hub build',
@@ -54,7 +53,7 @@ const checks = [
       <details v-for="check in checks" :key="check.name">
         <summary>{{ check.name }}</summary>
         <p>{{ check.description }} {{ check.failure }}</p>
-        <pre><code>{{ check.command }}</code></pre>
+        <pre v-if="check.command"><code>{{ check.command }}</code></pre>
       </details>
     </div>
     <details class="deploy">

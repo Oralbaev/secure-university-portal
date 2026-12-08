@@ -37,15 +37,14 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 
 | Area | Local commands and observed result |
 | --- | --- |
-| Backend | In `back/`: `npm run lint`, `npm test`, `npm run coverage`. All passed. The 26 tests pass with and without coverage. LCOV paths resolve to 51 backend files. Line coverage is 11.53%, statement coverage 11.53%, branch coverage 57.40%, and function coverage 27.58%. |
-| Frontend | In `front/`: `npm run lint` and `npm run build` passed. Vite still reports a chunk above 500 kB. There is no frontend test suite or coverage report. |
-| Dependencies | `npm audit --audit-level=high` passed in `back/`, `front/` and `developer-hub/`. Compatible updates resolved blocking findings involving Mongoose, React Router and cross-spawn. Four moderate reports remain in the backend's coverage tooling through c8, test-exclude, glob and minimatch. Frontend and Hub report zero vulnerabilities. |
-| Custom SAST | `semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js` passed all three rule tests. `semgrep scan --config security/semgrep.yml --error back/modules` scanned 24 files with zero findings. The same blocking scan against the fixture alone reported five matches and exited 1 as expected. |
-| Registry SAST | `semgrep scan --config auto --error --exclude 'security/fixtures/**'` remains pending. Auto mode requires scan metrics, and the local approval review blocked the registry run with telemetry. The CI check remains configured. |
-| Workflows and secrets | `actionlint` passed. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
-| Developer Hub | In `developer-hub/`: `npm run docs:build` passed, including link validation. The production preview passed browser checks for all six sections, persistence, keyboard interactions, local search, dark mode, and mobile layout. VitePress is pinned to the official 2.0.0-alpha.21 release after the stable release failed the dependency audit. |
+| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` passed with zero warnings. |
+| Frontend | In `front/`, `npm run lint` and `npm run build` passed. Vite reports a chunk above 500 kB. |
+| Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
+| Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
+| Workflows and secrets | Workflow validation passed locally. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
+| Developer Hub | In `developer-hub/`, `npm run docs:build` passed, including link validation. Browser checks passed for persisted onboarding, the pipeline diagram and secure coding examples. |
 
-Pending hosted evidence includes a genuine SonarQube Cloud main analysis, review of its findings, a trusted PR Quality Gate, passing GitHub checks, successful Pages deployment and teammate review of this branch. Follow the [SonarQube Cloud and GitHub Pages setup](DEVELOPER_GUIDE.md#7-sonarqube-cloud-setup-pending).
+The Sonar source and test paths were checked locally. Pending hosted evidence includes a genuine SonarQube Cloud main analysis, review of its findings, a trusted PR Quality Gate, passing GitHub checks, successful Pages deployment and teammate review of this branch. Follow the [SonarQube Cloud and GitHub Pages setup](DEVELOPER_GUIDE.md#7-sonarqube-cloud-setup-pending).
 
 ## Scope note
 

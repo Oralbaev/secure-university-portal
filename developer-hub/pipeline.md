@@ -8,7 +8,7 @@ On pull requests to `main` and pushes to `main`, the verification jobs run indep
 
 <PipelineDiagram />
 
-Sonar indexes the backend and frontend together and imports backend LCOV from the Node tests. The frontend has no automated test suite or coverage report. A trusted PR uses Sonar's new-code Quality Gate and a push to `main` updates the overall code analysis. Setup, remote analysis and Quality Gate verification are pending.
+Sonar analyzes both applications. Trusted PRs check new code and pushes to `main` update the overall analysis. GitHub Actions waits for the Quality Gate. Remote analysis and gate verification are pending.
 
 ## Run checks locally
 
@@ -18,7 +18,6 @@ From the repository root, using the locked dependencies and Semgrep 1.179.0:
 npm --prefix back ci
 npm --prefix back run lint
 npm --prefix back test
-npm --prefix back run coverage
 npm --prefix front ci
 npm --prefix front run lint
 npm --prefix front run build
@@ -30,10 +29,8 @@ npm --prefix developer-hub run docs:build
 npm --prefix back audit --audit-level=high
 npm --prefix front audit --audit-level=high
 npm --prefix developer-hub audit --audit-level=high
-semgrep scan --test --config security/semgrep.yml security/fixtures/semgrep.js
-semgrep scan --config security/semgrep.yml --error back/modules
-semgrep scan --config auto --error --exclude 'security/fixtures/**'
+semgrep scan --config auto --error
 gitleaks git --redact .
 ```
 
-Synthetic scanner fixtures are isolated under `security/fixtures/` and tested separately. Gitleaks still checks repository history. See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for SonarQube Cloud and Pages setup.
+See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for SonarQube Cloud and Pages setup.
