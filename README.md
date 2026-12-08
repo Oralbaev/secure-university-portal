@@ -28,9 +28,10 @@ docker compose run --rm \
 Open <http://localhost> and sign in as `demo-admin` / `DemoPass123!`.
 
 Only the edge (`waf`) container publishes a host port. The API and MongoDB are
-reachable only on internal Docker networks. This is the Phase 1 baseline; TLS,
-WAF rules (`ModSecurity/CRS`), resource limits and observability are added in
-later phases.
+reachable only on internal Docker networks. Every service runs as a non-root
+user with a read-only root filesystem, all Linux capabilities dropped,
+`no-new-privileges`, resource/pid limits and log rotation. TLS and WAF rules
+(`ModSecurity/CRS`), plus the observability stack, are added in later phases.
 
 Stop the stack with `docker compose down` (add `-v` to delete the database and
 upload volumes).
