@@ -121,8 +121,10 @@ UsersControllers.searchStudents = async (req, res) => {
   const filter = { role: ROLES.STUDENT, status: 'active', isDeleted: false }
   const search = req.query.search
   if (search) {
-    // Escaped so user input is matched literally, never as a pattern.
-    const pattern = new RegExp(escapeRegex(search), 'i')
+    // Escaped so user input is matched literally, never as a pattern, and
+    // evaluated by MongoDB rather than compiled in the API process. The
+    // validator caps the search at 64 characters.
+    const pattern = { $regex: escapeRegex(search), $options: 'i' }
     filter.$or = [
       { username: pattern },
       { firstName: pattern },
