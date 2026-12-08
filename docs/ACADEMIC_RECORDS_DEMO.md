@@ -70,10 +70,10 @@ a local development/demo guide, not production operating documentation.
 ```bash
 API=http://localhost:5001/api
 
-# Substitute the local student password and keep the returned token in STUDENT_TOKEN.
+# Log in and keep the returned token in STUDENT_TOKEN.
 curl -s -X POST "$API/users/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"student001","password":"<local student password>"}'
+  -d '{"username":"student001","password":"Student123!"}'
 
 curl -s "$API/grades/me" \
   -H "Authorization: Bearer $STUDENT_TOKEN"

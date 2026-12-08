@@ -34,7 +34,7 @@ npm run seed:academics
 npm run dev
 ```
 
-The seeds create a local student, courses and grades. You can set `SEED_STUDENT_USERNAME` and `SEED_STUDENT_PASSWORD` in your local config. If the password is unset, the seed generates one and displays it once. Use the synthetic student to sign in and open Transcript. For an administrator demo, see the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md).
+The seeds create a local student, courses and grades. You can set `SEED_STUDENT_USERNAME` and `SEED_STUDENT_PASSWORD` in your local config. If no password is set, use the local-only demo default in the [backend README](https://github.com/Oralbaev/secure-university-portal/blob/main/back/README.md#development-accounts). Use the synthetic student to sign in and open Transcript. For an administrator demo, see the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md).
 
 ## Start the frontend
 

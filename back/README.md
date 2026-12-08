@@ -36,11 +36,11 @@ Edit `.env` for local development if MongoDB or the frontend URL differs. Keep `
 
 Passwords are hashed with a unique random salt using Node.js `crypto.scrypt`. JWTs use `SECRET_KEY`, which must be at least 32 bytes in production.
 
-The optional upload helper uses Multer 2.4.x with limits for file size/count, field size/count, nesting depth, and array indexes. No file-upload API route is currently implemented.
+The optional upload helper uses Multer 2 with a 20 MiB per-file limit and limits on file count, field size and count, nesting depth, and array indexes. No file-upload API route is currently implemented.
 
 ## Development accounts
 
-- `npm run seed:student` creates a local Student account only when `NODE_ENV=development`. Set `SEED_STUDENT_PASSWORD` or use the development password generated and displayed once by the seed.
+- `npm run seed:student` creates a local Student account only when `NODE_ENV=development`. It uses `Student123!` unless `SEED_STUDENT_PASSWORD` is set. This password is for local demo use only.
 - `npm run seed:academics` creates demo courses and grades for the development student. It is idempotent, development-only, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 - `npm run seed:admin` creates the first Admin. If `ADMIN_PASSWORD` is not configured, it generates and prints a temporary password once; change that password after first login.
 

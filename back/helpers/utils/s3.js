@@ -9,7 +9,7 @@ const upload = multer({
     fieldNameSize: 100,
     fieldSize: 1024 * 1024,
     fields: 30,
-    fileSize: 8_000_000,
+    fileSize: 20 * 1024 * 1024,
     files: 5,
     parts: 35,
     fieldNestingDepth: 5,

@@ -26,7 +26,7 @@ This guide describes the current local development setup and the review process 
 
 The API listens on `127.0.0.1:5001` in development so it is reachable only from this computer. In production it binds to `0.0.0.0` for the deployment network. The frontend's default API URL is `http://localhost:5001/api`.
 
-To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development. Set `SEED_STUDENT_PASSWORD` or use the development password generated and displayed once by the seed.
+To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development. Set `SEED_STUDENT_PASSWORD` for your synthetic account or use the local-only demo default described in the [backend README](../back/README.md#development-accounts).
 
 After the student seed, run `npm run seed:academics` from `back/` to create the demo courses and grades used by the transcript page. The academic seed is idempotent, is limited to development, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 

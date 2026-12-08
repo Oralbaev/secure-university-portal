@@ -37,7 +37,7 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 
 | Area | Local commands and observed result |
 | --- | --- |
-| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` with SonarJS passed with zero warnings. |
+| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` with SonarJS reported three errors. The backend CI job blocks on those errors. |
 | Frontend | In `front/`, `npm run lint` with SonarJS and `npm run build` passed. Vite reports a chunk above 500 kB. |
 | Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
 | Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
@@ -45,6 +45,16 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 | Developer Hub | In `developer-hub/`, `npm run docs:build` passed, including link validation. Browser checks passed for persisted onboarding, the pipeline diagram and secure coding examples. |
 
 Pending hosted evidence includes passing GitHub checks, successful Pages deployment and teammate review. Follow the [GitHub Pages setup](DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
+
+## Backend handoff
+
+The upload limit, development student seed, and legacy migration match the application behavior in `main`. The lint rules remain enabled and blocking.
+
+| Area | Reported rule and follow-up |
+| --- | --- |
+| Upload limit | [`back/helpers/utils/s3.js`](../back/helpers/utils/s3.js), `sonarjs/content-length`. Review the 20 MiB per-file limit before enabling an upload route. The helper currently has no route. |
+| Development credentials | [`back/scripts/seed-student.js`](../back/scripts/seed-student.js), `sonarjs/no-hardcoded-passwords`. The development-only seed uses and prints a shared fallback password when the override is unset. Replace the fallback in the backend security work. |
+| Migration maintainability | [`back/scripts/migrate-users.js`](../back/scripts/migrate-users.js), `sonarjs/cognitive-complexity`. The function scores 18 against a limit of 15. Refactor with the backend owner while preserving migration behavior. |
 
 ## Scope note
 
