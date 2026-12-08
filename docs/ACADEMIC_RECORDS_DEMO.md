@@ -15,7 +15,7 @@ a local development/demo guide, not production operating documentation.
 ## Prerequisites
 
 1. A local MongoDB instance and a development `.env` in `back/`.
-2. The student seed account:
+2. Set `SEED_STUDENT_PASSWORD` in your environment or local `back/.env`, then create the student seed account:
 
    ```bash
    cd back
@@ -70,10 +70,16 @@ a local development/demo guide, not production operating documentation.
 ```bash
 API=http://localhost:5001/api
 
-# Log in and keep the returned token in STUDENT_TOKEN.
-curl -s -X POST "$API/users/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"student001","password":"Student123!"}'
+# Enter the password used for the seed and keep the returned token in STUDENT_TOKEN.
+read -rsp "Development student password: " SEED_STUDENT_PASSWORD
+printf '\n'
+export SEED_STUDENT_PASSWORD
+STUDENT_TOKEN=$(
+  node -p 'JSON.stringify({username: "student001", password: process.env.SEED_STUDENT_PASSWORD})' |
+    curl -fsS -X POST "$API/users/login" -H 'Content-Type: application/json' --data-binary @- |
+    node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).token'
+)
+unset SEED_STUDENT_PASSWORD
 
 curl -s "$API/grades/me" \
   -H "Authorization: Bearer $STUDENT_TOKEN"

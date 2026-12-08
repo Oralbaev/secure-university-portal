@@ -26,6 +26,8 @@ npm ci
 
 In `back/.env`, set `NODE_ENV` to `development`, `PORT` to `5001`, `MONGO_DB_URL` to your local MongoDB URI, and `SECRET_KEY` to a unique, randomly generated local signing key. Keep `CORS_ORIGIN` aligned with the browser origin (normally `http://localhost:5173`). The optional settings are listed in `back/.env.example`.
 
+Before running the seed, set `SEED_STUDENT_PASSWORD` in your environment or local `back/.env`. Choose a synthetic password of 10 to 128 characters. You can also set `SEED_STUDENT_USERNAME`.
+
 Run these commands from `back/`:
 
 ```sh
@@ -34,7 +36,7 @@ npm run seed:academics
 npm run dev
 ```
 
-The seeds create a local student, courses and grades. You can set `SEED_STUDENT_USERNAME` and `SEED_STUDENT_PASSWORD` in your local config. If no password is set, use the local-only demo default in the [backend README](https://github.com/Oralbaev/secure-university-portal/blob/main/back/README.md#development-accounts). Use the synthetic student to sign in and open Transcript. For an administrator demo, see the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md).
+The seeds create a local student, courses and grades. Use the synthetic student to sign in and open Transcript. For an administrator demo, see the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md).
 
 ## Start the frontend
 

@@ -36,8 +36,6 @@ Edit `.env` for local development if MongoDB or the frontend URL differs. Keep `
 
 Passwords are hashed with a unique random salt using Node.js `crypto.scrypt`. JWTs use `SECRET_KEY`, which must be at least 32 bytes in production.
 
-The legacy S3 upload helper uses Multer 2 with a 20 MiB per-file limit and limits on file count, field size and count, nesting depth, and array indexes. The student file API uses its own limits described below.
-
 ## Portal services
 
 All routes below require a Bearer JWT. Identity always comes from the token, never from a client-supplied id. A caller who may not see a specific record gets `404`, the same as for a missing record, so ids cannot be probed. A caller whose role can never use a route gets `403`.
@@ -82,7 +80,7 @@ Request types match the frontend form: `academic mobility`, `course equivalence`
 
 ## Development accounts
 
-- `npm run seed:student` creates a local Student account only when `NODE_ENV=development`. It uses `Student123!` unless `SEED_STUDENT_PASSWORD` is set. This password is for local demo use only.
+- `npm run seed:student` creates a local Student account only when `NODE_ENV=development`. Set `SEED_STUDENT_PASSWORD` in your environment or local `.env` before running it. Use a synthetic password of 10 to 128 characters.
 - `npm run seed:academics` creates demo courses, enrollments, and grades for the development student. It is idempotent, development-only, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 - `npm run seed:admin` creates the first Admin. If `ADMIN_PASSWORD` is not configured, it generates and prints a temporary password once; change that password after first login.
 

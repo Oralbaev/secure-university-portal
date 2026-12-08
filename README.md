@@ -9,7 +9,7 @@ Use Node.js 22.13+ (22.x) and a local MongoDB. From the repository root in Power
 ```powershell
 Set-Location back
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-# Set MONGO_DB_URL and a unique local SECRET_KEY in back/.env.
+# Set MONGO_DB_URL, a unique local SECRET_KEY, and SEED_STUDENT_PASSWORD in back/.env.
 npm ci
 npm run seed:student
 npm run seed:academics
