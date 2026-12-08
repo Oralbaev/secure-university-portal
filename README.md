@@ -15,6 +15,26 @@ Secure university management system with DevSecOps practices.
 - [Identity management demonstration](docs/IDENTITY_DEMO.md)
 - [Academic records demonstration](docs/ACADEMIC_RECORDS_DEMO.md)
 
+## Run with Docker (container baseline)
+
+```bash
+cp .env.example .env          # optional; local defaults are safe for dev
+docker compose up -d --build
+docker compose run --rm \
+  -e NODE_ENV=development -e SEED_ALLOW_REMOTE=1 \
+  api npm run seed:demo
+```
+
+Open <http://localhost> and sign in as `demo-admin` / `DemoPass123!`.
+
+Only the edge (`waf`) container publishes a host port. The API and MongoDB are
+reachable only on internal Docker networks. This is the Phase 1 baseline; TLS,
+WAF rules (`ModSecurity/CRS`), resource limits and observability are added in
+later phases.
+
+Stop the stack with `docker compose down` (add `-v` to delete the database and
+upload volumes).
+
 ## Application folders
 
 - `back/` — Express API and MongoDB models.
