@@ -4,8 +4,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { classifyTrivy, classifyDast } = require('./report.cjs');
+const { classifyTrivy, classifyDast, dashboard, frontendLock, trivy: writeTrivy } = require('./report.cjs');
 const { selectRun, jobsPass } = require('./required-checks.cjs');
+const { canSeal } = require('./images.cjs');
 
 const imageId = 'sha256:' + 'c'.repeat(64);
 
@@ -35,6 +36,47 @@ test('scanner errors, incomplete reports, and wrong image identities fail closed
   assert.equal(classifyTrivy(trivy([]), 'backend', imageId, 2).state, 'ERROR');
   assert.equal(classifyTrivy(trivy([], 'sha256:' + 'd'.repeat(64)), 'backend', imageId, 0).state, 'INCOMPLETE');
   assert.equal(classifyTrivy({ ...trivy([]), Results: [] }, 'backend', imageId, 0).gate, 'Incomplete');
+});
+
+test('only a passing report for this image component and archive can be sealed', () => {
+  const report = classifyTrivy(trivy([]), 'backend', imageId, 0);
+  assert.equal(canSeal(report, 'backend', imageId), true);
+  assert.equal(canSeal(report, 'frontend', imageId), false);
+  assert.equal(canSeal(report, 'backend', 'sha256:' + '0'.repeat(64)), false);
+  assert.equal(canSeal({ ...report, gate: 'Failed' }, 'backend', imageId), false);
+});
+
+test('scanner failures still produce evidence and retain available SBOMs', (t) => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-evidence-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const missing = path.join(fixture, 'missing.json');
+  const output = path.join(fixture, 'dashboard');
+  assert.equal(writeTrivy(missing, fixture, 'backend', imageId, 2), false);
+  assert.equal(frontendLock(missing, fixture, 2), false);
+  fs.writeFileSync(path.join(fixture, 'sbom-backend.cdx.json'), JSON.stringify({ bomFormat: 'CycloneDX' }));
+  assert.equal(dashboard(fixture, output).gate, 'Failed');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'trivy-backend.status.json'))).state, 'ERROR');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'trivy-frontend-lock.status.json'))).state, 'ERROR');
+  assert.ok(fs.existsSync(path.join(output, 'index.html')));
+  assert.ok(fs.existsSync(path.join(output, 'sbom-backend.cdx.json')));
+});
+
+test('the frontend lockfile scan blocks HIGH dependencies and requires npm inventory', (t) => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-lock-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const source = path.join(fixture, 'scan.json');
+  const data = { SchemaVersion: 2, ArtifactType: 'filesystem', Results: [
+    { Target: 'package-lock.json', Type: 'npm', Packages: [{ Name: 'demo' }], Vulnerabilities: [] },
+  ] };
+  const evaluate = () => {
+    fs.writeFileSync(source, JSON.stringify(data));
+    return frontendLock(source, fixture, 0);
+  };
+  assert.equal(evaluate(), true);
+  data.Results[0].Vulnerabilities.push(finding('HIGH'));
+  assert.equal(evaluate(), false);
+  data.Results[0].Packages = [];
+  assert.equal(evaluate(), false);
 });
 
 test('DAST requires verified image readiness, internal targets, and a successful scanner exit', () => {

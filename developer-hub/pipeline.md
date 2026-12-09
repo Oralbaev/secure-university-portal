@@ -31,15 +31,15 @@ Protected main push + explicit GHCR opt-in
 | --- | --- |
 | Semgrep (SAST) | Checks source code for risky patterns. |
 | npm audit (SCA) | Checks application dependencies from each npm lockfile. A high or critical finding blocks its job. |
-| Trivy | Checks packages and software installed in the container, including OS packages. A single scan records all severities. Scanner errors block delivery, and the report gate rejects any high or critical finding, even without a fix. |
+| Trivy | Checks OS and installed packages in both archives, plus the frontend production lockfile from the same build context. Scanner errors and every high or critical finding block delivery. JSON, status evidence and CycloneDX SBOMs are retained, including when vulnerability scanning fails. |
 | ZAP (DAST) | Checks an isolated running application with Student 3's policy. ZAP exit codes 1 and 2, execution errors, missing evidence, and high-risk alerts block delivery. |
-| Security gates | Backend tests and ESLint/SonarJS, frontend lint/build, Semgrep, all three npm audits, Gitleaks, Hub build, both container builds and scans, and DAST must succeed. A cancelled, skipped or missing mandatory check blocks release. |
+| Security gates | Backend tests and ESLint/SonarJS, frontend lint/build, Semgrep, all three npm audits, Gitleaks, Hub build, both container builds and scans, the scanned-image smoke test, and DAST must succeed. A cancelled, skipped or missing mandatory check blocks release. |
 
 The [Container delivery workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/container-delivery.yml) checks the current commit on PRs and pushes to main. Existing jobs keep their names. Before publication, the workflow verifies their latest main-push attempt for the exact SHA via the GitHub Actions API. Re-run all jobs for a failed attempt when its successful jobs did not run again.
 
 ### Image identity and GHCR
 
-The workflow builds once from tracked component files, with local dotenv files, keys, and generated reports excluded. It tags each archive with the commit SHA, records its checksum and config digest, and uses the same archive for Trivy, DAST and publication. OCI source and revision labels associate the image with this repository and commit.
+The workflow builds once from tracked component files, with local dotenv files, keys, and generated reports excluded. It records the archive checksum and config digest and reloads that archive for smoke tests and publication. `compose.delivery.yaml` maps the existing `api` and `web` services to those images and disables their builds and pulls. It can be layered after the Vault production override; CI runs the smoke test with synthetic settings. OCI labels identify the source repository and commit.
 
 Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/backend` and `ghcr.io/<owner>/<repository>/frontend`. A SHA tag identifies the source commit. The registry manifest digest identifies immutable image content. Only the protected `main` push publication job has `packages: write`. A maintainer can set `GHCR_PUBLISH_ENABLED=true` in **Settings → Secrets and variables → Actions → Variables** after approval and a successful integrated run. Verify package visibility and grant only the intended consumers read access. For a private local pull, authenticate with an authorized package-read credential through standard input.
 

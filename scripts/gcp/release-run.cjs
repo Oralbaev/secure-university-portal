@@ -2,6 +2,7 @@ const fs = require('node:fs');
 
 const required = [
   'Container build and Trivy (backend)', 'Container build and Trivy (frontend)',
+  'Smoke test scanned containers',
   'DAST security gate', 'Container security reports', 'Verify mandatory checks for release',
   'Publish validated images to GHCR',
 ];

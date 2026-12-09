@@ -29,9 +29,14 @@ jobs:
         with:
           node-version: 22
       - name: Build and archive exact source image
+        id: build
         run: |
-          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports" "$RUNNER_TEMP/trivy-json"
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports" "$RUNNER_TEMP/trivy-json" "$RUNNER_TEMP/trivy-cache"
           node scripts/delivery/images.cjs context "$COMPONENT" "$RUNNER_TEMP/context.tar"
+          if [ "$COMPONENT" = frontend ]; then
+            mkdir -p "$RUNNER_TEMP/npm-input"
+            tar -xf "$RUNNER_TEMP/context.tar" -C "$RUNNER_TEMP/npm-input" package.json package-lock.json
+          fi
           image="uninet-$COMPONENT:$GITHUB_SHA"
           docker build --provenance=false --sbom=false --file Dockerfile --tag "$image" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
@@ -47,13 +52,40 @@ jobs:
           docker run --rm --cap-drop ALL --security-opt no-new-privileges \
             --mount "type=bind,source=$archive,target=/scan/image.tar,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/trivy-json,target=/results" \
-            "$TRIVY_IMAGE" image --input /scan/image.tar --scanners vuln --list-all-pkgs \
+            --mount "type=bind,source=$RUNNER_TEMP/trivy-cache,target=/cache" \
+            "$TRIVY_IMAGE" --cache-dir /cache image --input /scan/image.tar --scanners vuln --pkg-types os,library --list-all-pkgs \
             --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 0 --format json \
             --no-progress --timeout 8m --output /results/trivy.json || status=$?
           report_status=0
           node scripts/delivery/report.cjs trivy "$result" "$RUNNER_TEMP/reports" "$COMPONENT" "$image_id" "$status" || report_status=$?
           if [ "$status" -ne 0 ]; then exit "$status"; fi
           exit "$report_status"
+      - name: Scan frontend production dependencies from the exact build context
+        if: ${{ !cancelled() && matrix.component == 'frontend' && steps.build.outcome == 'success' }}
+        run: |
+          status=0
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$RUNNER_TEMP/npm-input,target=/input,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/trivy-json,target=/results" \
+            --mount "type=bind,source=$RUNNER_TEMP/trivy-cache,target=/cache" \
+            "$TRIVY_IMAGE" --cache-dir /cache fs --scanners vuln --pkg-types library --list-all-pkgs \
+            --exit-code 0 --format json --no-progress --timeout 5m --output /results/frontend-lock.json /input || status=$?
+          node scripts/delivery/report.cjs frontend-lock "$RUNNER_TEMP/trivy-json/frontend-lock.json" "$RUNNER_TEMP/reports" "$status"
+      - name: Generate CycloneDX SBOM from the same archive
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$RUNNER_TEMP/image/image.tar,target=/scan/image.tar,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/reports,target=/results" \
+            "$TRIVY_IMAGE" image --input /scan/image.tar --format cyclonedx --offline-scan \
+            --no-progress --timeout 5m --output "/results/sbom-$COMPONENT.cdx.json"
+          if [ "$COMPONENT" = frontend ]; then
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+              --mount "type=bind,source=$RUNNER_TEMP/npm-input,target=/input,readonly" \
+              --mount "type=bind,source=$RUNNER_TEMP/reports,target=/results" \
+              "$TRIVY_IMAGE" fs --format cyclonedx --offline-scan --no-progress \
+              --timeout 5m --output /results/sbom-frontend-lock.cdx.json /input
+          fi
       - name: Save validated image identity
         run: node scripts/delivery/images.cjs seal "$COMPONENT" "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports/trivy-$COMPONENT.status.json"
       - name: Upload validated image archive
@@ -72,6 +104,24 @@ jobs:
           path: ${{ runner.temp }}/reports/
           if-no-files-found: ignore
           retention-days: 2
+
+  smoke:
+    name: Smoke test scanned containers
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: delivery-image-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/images/
+      - run: node scripts/delivery/images.cjs smoke "$RUNNER_TEMP/images"
 
   dast:
     name: DAST security gate
@@ -136,7 +186,7 @@ jobs:
 
   reports:
     name: Container security reports
-    needs: [images, dast]
+    needs: [images, smoke, dast]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -156,6 +206,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           IMAGE_JOB_RESULT: ${{ needs.images.result }}
+          SMOKE_JOB_RESULT: ${{ needs.smoke.result }}
           DAST_JOB_RESULT: ${{ needs.dast.result }}
         run: node scripts/delivery/report.cjs dashboard "$RUNNER_TEMP/report-input" "$RUNNER_TEMP/delivery-security-reports"
       - name: Preserve combined reports
@@ -170,7 +221,7 @@ jobs:
 
   required-checks:
     name: Verify mandatory checks for release
-    needs: [images, dast, reports]
+    needs: [images, smoke, dast, reports]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GHCR_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -191,7 +242,7 @@ jobs:
 
   publish:
     name: Publish validated images to GHCR
-    needs: [images, dast, reports, required-checks]
+    needs: [images, smoke, dast, reports, required-checks]
     if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GHCR_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

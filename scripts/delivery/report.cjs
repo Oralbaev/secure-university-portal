@@ -26,19 +26,15 @@ function scanStatus(id, scanner, component, state, issues = [], findings = [], e
   };
 }
 
-function classifyTrivy(data, component, imageId, exitCode) {
-  const id = 'trivy-' + component;
-  const name = componentNames[component];
-  if (!Object.hasOwn(componentNames, component)) throw new Error('Invalid Trivy component.');
+function trivyGate(data, id, name, exitCode, validReport, imageId) {
   const incomplete = (message) => scanStatus(id, 'TRIVY', name, 'INCOMPLETE', [message], [], exitCode, imageId);
   if (!Number.isInteger(exitCode) || exitCode < 0) return incomplete('Scanner exit status is missing.');
   if (exitCode) return scanStatus(id, 'TRIVY', name, 'ERROR', ['Trivy exited with code ' + exitCode + '.'], [], exitCode, imageId);
-  if (!digest.test(imageId) || data?.SchemaVersion !== 2 || data.ArtifactType !== 'container_image' ||
-      data.Metadata?.ImageID !== imageId || !Array.isArray(data.Results) ||
+  if (!validReport || data?.SchemaVersion !== 2 || !Array.isArray(data.Results) ||
       !data.Results.some((target) => Array.isArray(target?.Packages) && target.Packages.length > 0) ||
       !data.Results.every((target) => target && typeof target.Target === 'string' &&
         (target.Vulnerabilities === undefined || Array.isArray(target.Vulnerabilities)))) {
-    return incomplete('Missing or malformed Trivy report, image ID mismatch, or no package inventory.');
+    return incomplete('Missing or malformed Trivy evidence, target mismatch, or no package inventory.');
   }
 
   const findings = [];
@@ -68,6 +64,25 @@ function classifyTrivy(data, component, imageId, exitCode) {
   return scanStatus(id, 'TRIVY', name, blocked ? 'FAIL' : findings.length ? 'WARNING' : 'PASS',
     blocked ? ['HIGH or CRITICAL vulnerabilities block delivery, including unfixed findings.'] : [],
     findings, exitCode, imageId);
+}
+
+function classifyTrivy(data, component, imageId, exitCode) {
+  if (!Object.hasOwn(componentNames, component)) throw new Error('Invalid Trivy component.');
+  const matches = digest.test(imageId) && data?.ArtifactType === 'container_image' && data.Metadata?.ImageID === imageId;
+  return trivyGate(data, 'trivy-' + component, componentNames[component], exitCode, matches, imageId);
+}
+
+function frontendLock(raw, output, exit) {
+  const data = read(raw);
+  const matches = data?.ArtifactType === 'filesystem' && Array.isArray(data.Results) &&
+    data.Results.some((target) => target?.Type === 'npm' && target.Target === 'package-lock.json' &&
+      Array.isArray(target.Packages) && target.Packages.length > 0);
+  const status = trivyGate(data, 'trivy-frontend-lock', 'Frontend dependencies', Number(exit), matches);
+  if (matches) save(output, status.id + '.json', {
+    SchemaVersion: data.SchemaVersion, ArtifactType: data.ArtifactType, Results: data.Results,
+  });
+  save(output, status.id + '.status.json', status);
+  return status.gate === 'Passed';
 }
 
 function trivy(raw, output, component, imageId, exit) {
@@ -142,9 +157,12 @@ function dashboard(input, output) {
     read(path.join(input, 'trivy-' + name + '.status.json')) ??
     scanStatus('trivy-' + name, 'TRIVY', componentNames[name], 'INCOMPLETE',
       ['BLOCKED: no production image scan report. See the container build job.']));
+  results.push(read(path.join(input, 'trivy-frontend-lock.status.json')) ??
+    scanStatus('trivy-frontend-lock', 'TRIVY', 'Frontend dependencies', 'INCOMPLETE',
+      ['BLOCKED: no frontend lockfile scan report.']));
   results.push(read(path.join(input, 'dast.status.json')) ??
     scanStatus('dast', 'DAST', 'Application', 'INCOMPLETE', ['BLOCKED: no DAST report.']));
-  const jobResults = [process.env.IMAGE_JOB_RESULT, process.env.DAST_JOB_RESULT];
+  const jobResults = [process.env.IMAGE_JOB_RESULT, process.env.SMOKE_JOB_RESULT, process.env.DAST_JOB_RESULT];
   const incomplete = results.some((item) => item.state === 'INCOMPLETE' || item.state === 'ERROR') ||
     jobResults.some((item) => ['skipped', 'cancelled'].includes(item));
   const gate = (results.some((item) => item.gate === 'Failed') || jobResults.includes('failure')) ? 'Failed' : incomplete ? 'Incomplete' : 'Passed';
@@ -155,21 +173,30 @@ function dashboard(input, output) {
     artifact: 'delivery-security-reports',
   };
   fs.mkdirSync(output, { recursive: true });
-  for (const name of ['trivy-backend.json', 'trivy-frontend.json', 'zap.json', 'zap.html']) {
+  const trivyFiles = Object.keys(componentNames).flatMap((component) => [
+    'trivy-' + component + '.json', 'trivy-' + component + '.status.json', 'sbom-' + component + '.cdx.json',
+  ]);
+  for (const name of [...trivyFiles, 'trivy-frontend-lock.json', 'trivy-frontend-lock.status.json',
+    'sbom-frontend-lock.cdx.json', 'zap.json', 'zap.html']) {
     const file = path.join(input, name);
     if (fs.existsSync(file)) fs.copyFileSync(file, path.join(output, name));
   }
   renderReport(data, output);
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(data) +
-    '\nExisting quality and security checks are verified separately before publication.\n');
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const smoke = ['success', 'failure', 'skipped', 'cancelled'].find((value) => value === process.env.SMOKE_JOB_RESULT);
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(data) +
+      '\nScanned-image smoke test: ' + (smoke ?? 'unavailable') +
+      '\n\nExisting quality and security checks are verified separately before publication.\n');
+  }
   return data;
 }
 
 if (require.main === module) {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'trivy') process.exitCode = trivy(...args) ? 0 : 1;
+  else if (command === 'frontend-lock') process.exitCode = frontendLock(...args) ? 0 : 1;
   else if (command === 'dast') process.exitCode = dast(...args) ? 0 : 1;
   else if (command === 'dashboard') dashboard(...args);
-  else throw new Error('Expected trivy, dast or dashboard.');
+  else throw new Error('Expected trivy, frontend-lock, dast or dashboard.');
 }
-module.exports = { classifyTrivy, classifyDast, dashboard };
+module.exports = { classifyTrivy, classifyDast, dashboard, frontendLock, trivy };

@@ -1,0 +1,11 @@
+# Use last to run the exact images delivered by the container pipeline.
+services:
+  api:
+    build: !reset null
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE to the validated image}
+    pull_policy: never
+
+  web:
+    build: !reset null
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE to the validated image}
+    pull_policy: never

@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
 const components = { backend: 'back', frontend: 'front' };
@@ -76,17 +76,23 @@ async function checksum(file) {
 async function seal(component, folder, reportPath) {
   const expected = coordinates(component);
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-  if (report.component !== component || !['PASS', 'WARNING'].includes(report.state)) {
-    throw new Error('Trivy gate must succeed before sealing the release artifact.');
-  }
   const archive = path.join(folder, 'image.tar');
   const configDigest = configId(archive);
-  if (report.imageId !== configDigest) throw new Error('Trivy scanned a different image configuration.');
+  if (!canSeal(report, component, configDigest)) {
+    throw new Error('A passing Trivy report for the exact archive is required.');
+  }
+  run('docker', ['image', 'load', '--input', archive]);
   const imageId = inspect(expected.image).Id;
   assertImage(expected, imageId);
   fs.writeFileSync(path.join(folder, 'image.json'), JSON.stringify({
     ...expected, imageId, configDigest, archiveSha256: await checksum(archive),
   }, null, 2));
+}
+
+function canSeal(report, component, configDigest) {
+  return report?.id === 'trivy-' + component && report.gate === 'Passed' &&
+    ['PASS', 'WARNING'].includes(report.state) && digest.test(configDigest) &&
+    report.imageId === configDigest;
 }
 
 async function load(root) {
@@ -97,7 +103,8 @@ async function load(root) {
     const tracked = JSON.parse(fs.readFileSync(path.join(folder, 'image.json'), 'utf8'));
     const archive = path.join(folder, 'image.tar');
     if (Object.entries(expected).some(([key, value]) => tracked[key] !== value) ||
-        !digest.test(tracked.imageId) || await checksum(archive) !== tracked.archiveSha256 || configId(archive) !== tracked.configDigest) {
+        !digest.test(tracked.imageId) ||
+        await checksum(archive) !== tracked.archiveSha256 || configId(archive) !== tracked.configDigest) {
       throw new Error('Archive identity verification failed for ' + component + '.');
     }
     run('docker', ['image', 'load', '--input', archive]);
@@ -105,6 +112,43 @@ async function load(root) {
     images[component] = tracked;
   }
   return images;
+}
+
+async function smoke(folder) {
+  const images = await load(folder);
+  const project = 'uninet-delivery-' + randomBytes(6).toString('hex');
+  const env = {
+    ...process.env,
+    COMPOSE_DISABLE_ENV_FILE: '1',
+    BACKEND_IMAGE: images.backend.image,
+    FRONTEND_IMAGE: images.frontend.image,
+    SECRET_KEY: randomBytes(32).toString('hex'),
+  };
+  const compose = (files, args) => run('docker', [
+    'compose', '-p', project, ...files.flatMap((file) => ['-f', file]), ...args,
+  ], { env });
+  const local = ['compose.yaml', 'compose.delivery.yaml'];
+  compose(['compose.yaml', 'docker-compose.vault.yml', 'compose.production.yaml', 'compose.delivery.yaml'], ['config', '--quiet']);
+  try {
+    compose(local, ['pull', 'mongo']);
+    compose(local, ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '120', 'api', 'web']);
+    for (const [component, service] of Object.entries({ backend: 'api', frontend: 'web' })) {
+      const container = compose(local, ['ps', '-q', service]).trim();
+      const actual = run('docker', ['inspect', '--format', '{{.Image}}', container]).trim();
+      if (actual !== images[component].imageId) throw new Error('Smoke test started a different image for ' + service + '.');
+    }
+    compose(local, ['exec', '-T', 'api', 'node', '-e', `
+      const assert = require('node:assert/strict');
+      Promise.all([
+        fetch('http://127.0.0.1:5001/readyz').then(r => assert.equal(r.status, 200)),
+        fetch('http://web:8080/').then(r => assert.equal(r.status, 200)),
+        fetch('http://web:8080/api/users/me').then(r => assert.equal(r.status, 401)),
+      ]).catch(() => { process.exitCode = 1; });
+    `]);
+    console.log('Scanned API and web image IDs, MongoDB readiness, frontend and API proxy verified.');
+  } finally {
+    compose(local, ['down', '--volumes']);
+  }
 }
 
 async function publish(folder, output) {
@@ -136,12 +180,13 @@ async function main([command, ...args]) {
   else if (command === 'config-id') console.log(configId(...args));
   else if (command === 'seal') await seal(...args);
   else if (command === 'load') console.log(JSON.stringify(await load(...args)));
+  else if (command === 'smoke') await smoke(...args);
   else if (command === 'publish') await publish(...args);
-  else throw new Error('Expected context, seal, load or publish.');
+  else throw new Error('Expected context, config-id, seal, load, smoke or publish.');
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch((error) => {
   console.error(error instanceof SyntaxError ? 'Invalid delivery artifact or registry response.' : error.message);
   process.exitCode = 1;
 });
-module.exports = { coordinates, trackedContext };
+module.exports = { coordinates, trackedContext, canSeal };
