@@ -16,11 +16,10 @@ See [Security Reports](./security-reports.md) for the workflow summary and downl
 
 ```text
 PR to main / push to main
-  ├─ Quality, Semgrep, npm audit, Gitleaks, and Developer Hub
-  └─ Build backend and frontend → save each image → Trivy each archive → DAST
-                                      ↓                                ↓
-                             JSON + severity summary          HTML/JSON + readiness
-                                      └──────── delivery reports ─────┘
+  |-- Quality, Semgrep, npm audit, Gitleaks, and Developer Hub
+  |-- Build once -> Trivy JSON and CycloneDX -> reload archives -> smoke test
+  |-- Existing DAST gate -> blocked while its adapter is unavailable
+  |-- Delivery evidence -> summary and 30-day report artifact
 
 Protected main push + explicit GHCR opt-in
   → Verify all mandatory jobs for the same commit
@@ -45,15 +44,22 @@ Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/b
 
 [Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. The container workflow performs no deployment.
 
-### Student 3 integration contract
+### Offline review
 
-The production Dockerfiles and local Compose stack are present. DAST and release publication still require the teammate adapter. The Vault demo stays isolated from the main stack.
+I/O in the review command is limited to files. Provide the extracted SAST/SCA
+artifact or input bundle, a delivery artifact, the historical evidence directory, and the
+infrastructure summary. The combined report records historical ZAP and fuzzing
+results without request data, site URLs, response bodies, or scanner HTML.
+Infrastructure counts are shown independently. Historical and independently
+collected reports cannot establish same-commit or same-image release eligibility.
 
-- The workflow builds `back/Dockerfile` and `front/Dockerfile` from their component directories. Keep private keys, dotenv files and generated reports out of Git, image layers and build contexts. Use the production entry points and compatible internal service ports.
-- Provide `infrastructure/dast/ci.sh` with `scan <output-directory>` and idempotent `cleanup` commands. Use `DAST_PROJECT_NAME` to isolate this run and the supplied `DAST_BACKEND_IMAGE` and `DAST_FRONTEND_IMAGE` tags without rebuilding or pulling replacements. Cleanup uses only the current project name.
-- Start the temporary application with synthetic accounts and generated test credentials, on an internal Docker network. Wait for both services and confirm the app responds before starting the approved ZAP policy. Report only internal `backend` and `frontend` hostnames. Never target GCP or reference production credentials.
-- Write `readiness.json` with `ready: true` and the actual Docker IDs of the running services under `backend` and `frontend`. The pipeline verifies them against the two loaded archives. Provide ZAP `zap.json` and `zap.html` with any credentials, cookies, or sensitive request data removed. Keep the ZAP exit code: 0 passes, 1 (findings) and 2 (warnings) block, other codes indicate execution errors. The pipeline also blocks on high-risk alerts, wrong image IDs, nonlocal targets, or incomplete evidence. Provide the exact pinned scanner and existing policy in the teammate change.
-- Inspect **Summary** and download **delivery-security-reports** for Trivy details and available ZAP reports. Reports are retained for 30 days, including reports from failed scans. [Security Reports](./security-reports.md) explains how to interpret them.
+```text
+node scripts/delivery/report.cjs review <security-input> <delivery-artifact> <historical-evidence> <infra-summary.json> <output-dir>
+```
+
+Open `index.html` in the output directory. It also contains JSON and Markdown summaries.
+The existing delivery report still uploads available sanitized evidence for 30 days
+after gate failures. The DAST adapter and live HTTP fuzzing are unavailable in CI.
 
 ## Run checks locally
 

@@ -187,7 +187,7 @@ function readScan(scan, inputDir, outputDir) {
     if (!data && (!input.issue || !issues.some((issue) => issue.endsWith(': ' + name)))) {
       issues.push((input.issue ?? 'Malformed report') + ': ' + name);
     }
-    if (data) writeJson(path.join(outputDir, name), data);
+    if (data && outputDir) writeJson(path.join(outputDir, name), data);
     return data;
   });
 
@@ -218,14 +218,20 @@ function readScan(scan, inputDir, outputDir) {
     issues.push('Scanner exit code disagrees with the report.');
   }
 
+  if (outputDir && Number.isInteger(exitCode) && exitCode >= 0 && exitCode <= 255 &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(finishedAt)) {
+    writeJson(path.join(outputDir, scan.id + '.status.json'), { exitCode, finishedAt });
+  }
   return { ...scan, findings, state, gate, issues, finishedAt, exitCode };
 }
 
 const count = (findings, level) => findings.filter((item) => item.severity === level).length;
 
+const collectScans = (inputDir, outputDir) => scans.map((scan) => readScan(scan, inputDir, outputDir));
+
 function build(inputDir, outputDir, env = process.env) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const results = scans.map((scan) => readScan(scan, inputDir, outputDir));
+  const results = collectScans(inputDir, outputDir);
   const secret = env.SECRET_JOB_RESULT;
   const ciJobs = [env.SAST_JOB_RESULT, env.SCA_JOB_RESULT, secret].filter(Boolean);
   const incomplete = results.some(({ issues }) => issues.length) || ciJobs.some((job) => job === 'cancelled' || job === 'skipped');
@@ -240,7 +246,9 @@ function build(inputDir, outputDir, env = process.env) {
     secret: ['success', 'failure', 'skipped', 'cancelled'].includes(secret) ? secret : 'Unavailable',
   };
   renderReport(data, outputDir);
-  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, summary(data));
+  const markdown = summary(data);
+  fs.writeFileSync(path.join(outputDir, 'summary.md'), markdown);
+  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, markdown);
   return data;
 }
 
@@ -285,4 +293,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, prepare, renderReport, summary };
+module.exports = { build, collectScans, prepare, renderReport, summary };

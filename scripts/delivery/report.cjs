@@ -1,10 +1,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { renderReport, summary } = require('../security/report.cjs');
+const { collectScans, renderReport, summary } = require('../security/report.cjs');
 
 const levels = ['Critical', 'High', 'Medium', 'Low', 'Info', 'Unknown'];
 const componentNames = { backend: 'Backend', frontend: 'Frontend' };
 const digest = /^sha256:[a-f0-9]{64}$/;
+const zapRisks = ['Info', 'Low', 'Medium', 'High'];
 const read = (file) => {
   try {
     return fs.lstatSync(file).isFile() ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
@@ -113,6 +114,16 @@ const validTargets = (sites) => Array.isArray(sites) && sites.length > 0 && site
 });
 
 
+function zapFinding(alert) {
+  const id = String(alert?.pluginid ?? '');
+  return {
+    severity: zapRisks[Number(alert?.riskcode)],
+    title: /^\d{1,8}$/.test(id) ? 'ZAP rule ' + id : 'ZAP alert',
+    location: 'Application',
+    links: [],
+  };
+}
+
 function classifyDast(exitCode, ready, report, htmlPresent, images) {
   const incomplete = (issue) => scanStatus('dast', 'DAST', 'Application', 'INCOMPLETE', [issue], [], exitCode);
   if (exitCode === 66) return incomplete('BLOCKED: teammate DAST adapter or validated images are unavailable.');
@@ -124,14 +135,7 @@ function classifyDast(exitCode, ready, report, htmlPresent, images) {
       !htmlPresent || !validTargets(report?.site)) {
     return incomplete('Missing readiness and image identity evidence, or missing or malformed ZAP reports.');
   }
-  const risks = ['Info', 'Low', 'Medium', 'High'];
-  const findings = report.site.flatMap(({ alerts }) => alerts.map((alert) => ({
-    severity: risks[Number(alert.riskcode)],
-    title: alert.alert,
-    location: 'Temporary application',
-    description: 'See the ZAP reports for the scanner evidence and remediation.',
-    links: [],
-  })));
+  const findings = report.site.flatMap(({ alerts }) => alerts.map(zapFinding));
   if (exitCode === 0 && findings.some(({ severity }) => severity === 'High')) {
     return scanStatus('dast', 'DAST', 'Application', 'FAIL', ['High-risk ZAP alerts block delivery.'], findings, exitCode);
   }
@@ -146,8 +150,9 @@ function dast(directory, output, identityFile, exit) {
   const status = classifyDast(Number(exit), read(path.join(directory, 'readiness.json')), report, htmlPresent, read(identityFile));
   save(output, 'dast.status.json', status);
   if (validTargets(report?.site)) {
-    save(output, 'zap.json', report);
-    if (htmlPresent) fs.copyFileSync(html, path.join(output, 'zap.html'));
+    save(output, 'zap.json', {
+      findings: report.site.flatMap(({ alerts }) => alerts.map(zapFinding)),
+    });
   }
   return status.gate === 'Passed';
 }
@@ -177,18 +182,90 @@ function dashboard(input, output) {
     'trivy-' + component + '.json', 'trivy-' + component + '.status.json', 'sbom-' + component + '.cdx.json',
   ]);
   for (const name of [...trivyFiles, 'trivy-frontend-lock.json', 'trivy-frontend-lock.status.json',
-    'sbom-frontend-lock.cdx.json', 'zap.json', 'zap.html']) {
+    'sbom-frontend-lock.cdx.json']) {
     const file = path.join(input, name);
     if (fs.existsSync(file)) fs.copyFileSync(file, path.join(output, name));
   }
-  renderReport(data, output);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    const smoke = ['success', 'failure', 'skipped', 'cancelled'].find((value) => value === process.env.SMOKE_JOB_RESULT);
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(data) +
-      '\nScanned-image smoke test: ' + (smoke ?? 'unavailable') +
-      '\n\nExisting quality and security checks are verified separately before publication.\n');
+  const zap = read(path.join(input, 'zap.json'));
+  if (Array.isArray(zap?.findings)) {
+    save(output, 'zap.json', { findings: zap.findings
+      .filter((item) => zapRisks.includes(item?.severity))
+      .map(({ severity, title }) => ({
+        severity, title: /^ZAP rule \d{1,8}$/.test(title) ? title : 'ZAP alert',
+        location: 'Application', links: [],
+      })) });
   }
+  renderReport(data, output);
+  const smoke = ['success', 'failure', 'skipped', 'cancelled'].find((value) => value === process.env.SMOKE_JOB_RESULT);
+  const markdown = summary(data) + '\nScanned-image smoke test: ' + (smoke ?? 'unavailable') +
+    '\n\nExisting quality and security checks are verified separately before publication.\n';
+  fs.writeFileSync(path.join(output, 'summary.md'), markdown);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
   return data;
+}
+
+function review(security, delivery, historical, infrastructure, output) {
+  const count = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 10000;
+  const row = (id, scanner, component, state, findings = [], issues = []) =>
+    scanStatus(id, scanner, component, state, issues, findings);
+  const evidence = (items) => (Array.isArray(items) ? items : [])
+    .filter((item) => levels.includes(item?.severity))
+    .map(({ severity }) => ({ title: 'Recorded finding', severity, location: 'Evidence input', links: [] }));
+  const results = collectScans(security).map((scan) => ({
+    ...row(scan.id, scan.scanner, scan.component, 'RECORDED', evidence(scan.findings)),
+    gate: scan.gate,
+    state: scan.state,
+  }));
+
+  for (const [id, component] of Object.entries({
+    backend: 'Backend', frontend: 'Frontend', 'frontend-lock': 'Frontend dependencies',
+  })) {
+    const status = read(path.join(delivery, 'trivy-' + id + '.status.json'));
+    const sbom = read(path.join(delivery, 'sbom-' + id + '.cdx.json'));
+    const inventory = sbom?.bomFormat === 'CycloneDX' && Array.isArray(sbom.components) && count(sbom.components.length);
+    const issues = [inventory ? 'CycloneDX components: ' + sbom.components.length : 'CycloneDX inventory unavailable.'];
+    const gate = status?.id === 'trivy-' + id && ['Passed', 'Failed', 'Incomplete'].includes(status.gate) ?
+      status.gate : 'Incomplete';
+    results.push({
+      ...row('trivy-' + id, 'TRIVY', component, status ? 'RECORDED' : 'INCOMPLETE', evidence(status?.findings), issues),
+      gate,
+    });
+  }
+
+  for (const name of ['baseline', 'auth']) {
+    const zap = read(path.join(historical, 'zap-' + name + '.json'));
+    const alerts = Array.isArray(zap?.site) ? zap.site.flatMap((site) => Array.isArray(site?.alerts) ? site.alerts : []) : null;
+    results.push(row('zap-' + name, 'DAST', name === 'auth' ? 'Authenticated evidence' : 'Baseline evidence', 'INCOMPLETE',
+      (alerts ?? []).filter((alert) => /^[0-3]$/.test(String(alert?.riskcode))).map(zapFinding),
+      [alerts ? 'Historical report. Commit, image identity and triage outcome are unverified.' : 'Historical report unavailable.']));
+  }
+  const fuzz = read(path.join(historical, 'fuzz-summary.json'));
+  const fuzzCounts = ['passed', 'total', 'serverErrors', 'networkErrors'].every((key) => count(fuzz?.[key])) &&
+    fuzz.passed <= fuzz.total;
+  results.push(row('fuzz-history', 'FUZZ', 'Historical evidence', 'INCOMPLETE', [],
+    [fuzzCounts ? 'Recorded ' + fuzz.passed + '/' + fuzz.total + ' passed, ' + fuzz.serverErrors + ' server errors and ' +
+      fuzz.networkErrors + ' network errors. Commit and image identity are unverified.' : 'Historical summary unavailable.']));
+
+  const infra = read(infrastructure)?.images;
+  const services = ['alertmanager', 'alloy', 'cadvisor', 'docker-socket-proxy', 'grafana', 'loki',
+    'mongo', 'node-exporter', 'prometheus', 'vault', 'vault-agent', 'waf'];
+  for (const service of services) {
+    const item = Array.isArray(infra) ? infra.find((entry) => entry?.service === service) : null;
+    const valid = count(item?.high) && count(item?.critical);
+    results.push(row('infra-' + service, 'INFRA', service, 'INCOMPLETE', [], [valid ?
+      'Recorded HIGH: ' + item.high + ', CRITICAL: ' + item.critical + '. Independent infrastructure review.' :
+      'Infrastructure counts unavailable.']));
+  }
+
+  const data = {
+    results, severities: levels, incomplete: true,
+    gate: results.some(({ gate }) => gate === 'Failed') ? 'Failed' : 'Incomplete',
+    commit: 'Unverified', finishedAt: 'Unverified', artifact: 'offline-security-review',
+  };
+  save(output, 'review.json', data);
+  const details = results.flatMap(({ label, issues }) => issues.map((issue) => '- ' + label + ' — ' + issue));
+  fs.writeFileSync(path.join(output, 'summary.md'), summary(data) + '\n### Evidence details\n\n' + details.join('\n') + '\n');
+  renderReport(data, output);
 }
 
 if (require.main === module) {
@@ -197,6 +274,7 @@ if (require.main === module) {
   else if (command === 'frontend-lock') process.exitCode = frontendLock(...args) ? 0 : 1;
   else if (command === 'dast') process.exitCode = dast(...args) ? 0 : 1;
   else if (command === 'dashboard') dashboard(...args);
-  else throw new Error('Expected trivy, frontend-lock, dast or dashboard.');
+  else if (command === 'review' && args.length === 5) review(...args);
+  else throw new Error('Expected trivy, frontend-lock, dast, dashboard or review.');
 }
-module.exports = { classifyTrivy, classifyDast, dashboard, frontendLock, trivy };
+module.exports = { classifyTrivy, classifyDast, dashboard, dast, frontendLock, trivy, review };

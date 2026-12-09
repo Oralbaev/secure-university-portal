@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { classifyTrivy, classifyDast, dashboard, frontendLock, trivy: writeTrivy } = require('./report.cjs');
+const { classifyTrivy, classifyDast, dashboard, dast, frontendLock, trivy: writeTrivy, review } = require('./report.cjs');
 const { selectRun, jobsPass } = require('./required-checks.cjs');
 const { canSeal } = require('./images.cjs');
 
@@ -92,6 +92,37 @@ test('DAST requires verified image readiness, internal targets, and a successful
   assert.equal(classifyDast(0, ready, external, true, images).state, 'INCOMPLETE');
   const high = { site: [{ '@name': 'http://backend:5001', alerts: [{ alert: 'Synthetic alert', riskcode: '3' }] }] };
   assert.equal(classifyDast(0, ready, high, true, images).gate, 'Failed');
+});
+
+test('offline evidence and delivery artifacts never copy request data or raw ZAP HTML', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-evidence-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const delivery = path.join(dir, 'delivery');
+  const output = path.join(dir, 'review');
+  const marker = 'Fixture marker deliberately excluded';
+  const write = (name, data) => fs.writeFileSync(path.join(dir, name), JSON.stringify(data));
+  const zap = { site: [{ '@name': 'http://frontend:8080', alerts: [
+    { alert: marker, pluginid: '10055', riskcode: '2', instances: [{ uri: marker, evidence: marker }] },
+  ] }] };
+  write('zap.json', zap);
+  write('zap-baseline.json', zap);
+  write('fuzz-summary.json', { passed: 1, total: 1, serverErrors: 0, networkErrors: 0, scenarios: [{ name: marker }] });
+  write('infra.json', { images: [{ service: 'waf', high: 2, critical: 1, reference: marker }] });
+  write('readiness.json', { ready: true, backend: imageId, frontend: imageId });
+  write('identities.json', { backend: { imageId }, frontend: { imageId } });
+  fs.writeFileSync(path.join(dir, 'zap.html'), marker);
+  assert.equal(dast(dir, delivery, path.join(dir, 'identities.json'), 1), false);
+  assert.equal(fs.existsSync(path.join(delivery, 'zap.html')), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(delivery, 'zap.json'), 'utf8'), new RegExp(marker));
+
+  review(dir, delivery, dir, path.join(dir, 'infra.json'), output);
+  for (const name of ['review.json', 'summary.md', 'index.html']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(output, name), 'utf8'), new RegExp(marker));
+  }
+  const report = JSON.parse(fs.readFileSync(path.join(output, 'review.json'), 'utf8'));
+  assert.equal(report.gate, 'Incomplete');
+  assert.equal(report.results.find(({ id }) => id === 'zap-baseline').findings[0].severity, 'Medium');
+  assert.match(report.results.find(({ id }) => id === 'infra-waf').issues[0], /HIGH: 2, CRITICAL: 1/);
 });
 
 test('release gates require the exact main SHA and a successful latest attempt of every required job', () => {

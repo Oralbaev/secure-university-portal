@@ -66,7 +66,7 @@ function fixture(t) {
   };
 }
 
-test('clean scans produce a summary and all five scanner files with the offline HTML', (t) => {
+test('clean scans retain sanitized reports, exit statuses, HTML and Markdown', (t) => {
   const files = fixture(t);
   files.sast();
   for (const id of auditIds) files.audit(id);
@@ -76,7 +76,10 @@ test('clean scans produce a summary and all five scanner files with the offline 
   assert.equal(report.finishedAt, finish);
   assert.ok(report.results.every(({ state, findings }) => state === 'Clean' && !findings.length));
   assert.deepEqual(fs.readdirSync(files.output).sort(),
-    ['index.html', 'sast.json', 'sast.sarif', 'sca-backend.json', 'sca-developer-hub.json', 'sca-frontend.json']);
+    ['index.html', 'sast.json', 'sast.sarif', 'sast.status.json', 'sca-backend.json', 'sca-backend.status.json',
+      'sca-developer-hub.json', 'sca-developer-hub.status.json', 'sca-frontend.json', 'sca-frontend.status.json', 'summary.md']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(files.output, 'sast.status.json'), 'utf8')),
+    { exitCode: 0, finishedAt: finish });
   assert.match(report.markdown, /Security gate: Passed/);
   assert.match(report.markdown, /security-reports/);
 });
