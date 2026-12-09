@@ -67,7 +67,7 @@ Start it first:
   docker compose up -d --wait
   docker compose run --rm \\
     -e NODE_ENV=development -e SEED_ALLOW_REMOTE=1 \\
-    api npm run seed:demo
+    api node scripts/seed-demo.js
 EOF
   exit 1
 fi
