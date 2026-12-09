@@ -6,6 +6,11 @@ global:
 
 # Alert rules cover availability, authentication failures, container restarts
 # and host capacity. The incident response plan maps these to response steps.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 rule_files:
   - /etc/prometheus/alerts.yml
 

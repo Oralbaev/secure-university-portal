@@ -30,5 +30,25 @@ docker compose up -d --wait
 curl -s http://127.0.0.1:9090/api/v1/rules | jq '.data.groups[].name'
 ```
 
-Alertmanager and Telegram delivery are not configured. Until they are, an
-operator watches the Prometheus **Alerts** page and the security dashboard.
+## Telegram alert delivery
+
+Alertmanager routes firing and resolved alerts to Telegram when the following
+values are set in the gitignored `.env`:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=<token from @BotFather>
+TELEGRAM_CHAT_ID=<chat id, negative for a group>
+```
+
+The same variables drive the optional production error notification, so use a
+private chat. Without real values the stack still starts and alerts remain
+visible in the Prometheus UI and the `uninet-security` dashboard.
+
+```bash
+docker compose up -d --force-recreate alertmanager
+curl -s http://127.0.0.1:9093/-/healthy
+```
+
+Alertmanager is loopback-only at <http://127.0.0.1:9093>. Send a short-lived
+test alert through its API to verify delivery; see
+[docker/observability/README.md](https://github.com/Oralbaev/secure-university-portal/blob/main/docker/observability/README.md#telegram-delivery).

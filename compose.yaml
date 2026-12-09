@@ -245,6 +245,8 @@ services:
         condition: service_healthy
       alloy:
         condition: service_healthy
+      alertmanager:
+        condition: service_healthy
     mem_limit: 512m
     cpus: "0.50"
     pids_limit: 256
@@ -261,6 +263,56 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+
+  alertmanager:
+    # Routes Prometheus alerts to Telegram. Delivery only works once real
+    # TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID values are set in .env; the defaults
+    # keep the stack startable without a secret.
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    # Alertmanager does not expand environment variables itself. Render the
+    # Telegram placeholders into a private tmpfs copy, then start normally.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077;
+        sed -e "s|__TELEGRAM_BOT_TOKEN__|$$TELEGRAM_BOT_TOKEN|g"
+        -e "s|__TELEGRAM_CHAT_ID__|$$TELEGRAM_CHAT_ID|g"
+        /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml;
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml
+        --storage.path=/alertmanager --web.listen-address=0.0.0.0:9093
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - alertmanager-data:/alertmanager
+      - ./docker/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-000000000:replace-me}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-1}
+    networks:
+      - monitoring
+    mem_limit: 64m
+    cpus: "0.25"
+    pids_limit: 64
+    ulimits:
+      nofile: 512
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/wget",
+          "-qO-",
+          "http://127.0.0.1:9093/-/healthy",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   grafana:
     image: grafana/grafana:13.2.7
@@ -567,6 +619,7 @@ volumes:
   waf-config:
   waf-modsecurity:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   loki-data:
   alloy-data:

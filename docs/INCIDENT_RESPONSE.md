@@ -49,7 +49,7 @@ assigned at the start of a SEV1 or SEV2.
 
 | Source | Signal | Where to look |
 |---|---|---|
-| Prometheus alerts | API down, 5xx ratio, Mongo down, auth-failure spike, container restart, disk/memory pressure, open SEV1 | Prometheus **Alerts**, `docker/observability/prometheus/alerts.yml` |
+| Prometheus alerts | API down, 5xx ratio, Mongo down, auth-failure spike, container restart, disk/memory pressure, open SEV1 | Prometheus **Alerts**, Alertmanager (`127.0.0.1:9093`), optional Telegram delivery |
 | Grafana dashboards | API latency/errors, containers, Mongo state, auth failures, security incidents | `uninet-api`, `uninet-containers`, `uninet-mongo`, `uninet-auth`, `uninet-security` |
 | Loki | Structured API and WAF logs, incident audit events | Grafana Explore or Loki API |
 | Audit log | Sign-ins, account/role changes, grade/enrollment changes, incident changes | Admin **Audit log** page or `/api/audit` |
@@ -115,14 +115,15 @@ specific steps that match the observed behavior.
 | T15 | WAF bypass | Capture the request, the matched rule and the application response. | Add a narrow WAF regression test or exclusion fix, patch the application control, review CRS tuning and rescan. |
 | T16 | Metrics or log leakage | Identify the exposed endpoint and whether secrets or records were present. | Restore loopback-only binding, rotate exposed secrets, purge data, fix redaction and review retention/access. |
 | T17 | Log injection | Preserve the raw log and identify the injected field. | Sanitize rendering and queries, add field allowlisting/encoding, fix the input path and verify Loki output. |
-| T18 | Monitoring compromise | Isolate Grafana, Prometheus, Loki, Alloy and cAdvisor; preserve their logs. | Rotate the Grafana admin password and any app secrets visible to the monitoring tier, rebuild containers and review dashboards/datasources. |
+| T18 | Monitoring compromise | Isolate Grafana, Prometheus, Alertmanager, Loki, Alloy and cAdvisor; preserve their logs. | Rotate the Grafana admin password, Telegram bot token and any app secrets visible to the monitoring tier, rebuild containers and review dashboards/datasources. |
 | T19 | TLS misconfiguration | Check the certificate chain, hostname, expiry, redirect and cipher policy. | Replace the certificate, enforce redirect/HSTS, verify with an external TLS check and rotate credentials if interception is plausible. |
 | T20 | Secrets exposed at runtime | Check compose defaults, container environment, `docker inspect` access and the socket proxy. | Rotate the JWT key and admin passwords, remove defaults, add a secret manager and restrict inspection to trusted operators. |
 
 ## 8. Communication
 
 - Use a private channel for SEV1/SEV2; do not post secrets, tokens or real
-  student data.
+  student data. When Telegram delivery is configured, Alertmanager sends only
+  the alert name, severity, service and summary/description.
 - Internal updates state severity, impact, current action and next update time.
 - External or regulatory notification is a management decision. Draft language
   with the communications lead and have it reviewed before sending.
@@ -177,8 +178,9 @@ Postmortem template:
 ## 10. Testing and maintenance
 
 - Rehearse a tabletop exercise each quarter using one SEV1 and one SEV2 scenario.
-- Verify that the Prometheus alert rules load and that the security dashboard
-  shows live data.
+- Verify that the Prometheus alert rules load, Alertmanager is healthy, a test
+  alert reaches the configured Telegram chat, and the security dashboard shows
+  live data.
 - After each incident, update this plan, the runbook row, or the alert rule that
   failed to catch the issue.
 - Keep the threat model and this plan aligned; a new threat or control should
