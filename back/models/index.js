@@ -14,7 +14,8 @@ const models = [
   require('../modules/requests/requests.model'),
   require('../modules/messages/messages.model'),
   require('../modules/files/files.model'),
-  require('../modules/audit/audit.model')
+  require('../modules/audit/audit.model'),
+  require('../modules/incidents/incidents.model')
 ]
 
 models.forEach((model) => {

@@ -208,7 +208,7 @@ services:
       start_period: 30s
 
   # ---------------------------------------------------------------------------
-  # Observability (Phase 4). All UI/API bindings are loopback-only; Prometheus
+  # Observability. All UI/API bindings are loopback-only; Prometheus
   # and Grafana reach each other over the dedicated monitoring network.
   # ---------------------------------------------------------------------------
   prometheus:
@@ -231,6 +231,7 @@ services:
     volumes:
       - prometheus-data:/prometheus
       - ./docker/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     networks:
       - monitoring
     depends_on:
@@ -243,6 +244,8 @@ services:
       loki:
         condition: service_healthy
       alloy:
+        condition: service_healthy
+      alertmanager:
         condition: service_healthy
     mem_limit: 512m
     cpus: "0.50"
@@ -260,6 +263,56 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+
+  alertmanager:
+    # Routes Prometheus alerts to Telegram. Delivery only works once real
+    # TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID values are set in .env; the defaults
+    # keep the stack startable without a secret.
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    # Alertmanager does not expand environment variables itself. Render the
+    # Telegram placeholders into a private tmpfs copy, then start normally.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077;
+        sed -e "s|__TELEGRAM_BOT_TOKEN__|$$TELEGRAM_BOT_TOKEN|g"
+        -e "s|__TELEGRAM_CHAT_ID__|$$TELEGRAM_CHAT_ID|g"
+        /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml;
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml
+        --storage.path=/alertmanager --web.listen-address=0.0.0.0:9093
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - alertmanager-data:/alertmanager
+      - ./docker/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-000000000:replace-me}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-1}
+    networks:
+      - monitoring
+    mem_limit: 64m
+    cpus: "0.25"
+    pids_limit: 64
+    ulimits:
+      nofile: 512
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/wget",
+          "-qO-",
+          "http://127.0.0.1:9093/-/healthy",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   grafana:
     image: grafana/grafana:13.2.7
@@ -521,6 +574,43 @@ services:
       retries: 6
       start_period: 10s
 
+  # ---------------------------------------------------------------------------
+  # DAST. Profile-gated: normal `docker compose up` never starts it.
+  # ZAP joins only the edge network and scans the stack through the WAF, not
+  # the API container. Raw reports land in the gitignored security-reports/
+  # directory; sanitized evidence is committed under docs/security/evidence/.
+  # ---------------------------------------------------------------------------
+  zap:
+    # OWASP ZAP 2.17.1, pinned by tag and multi-arch manifest digest.
+    image: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    profiles:
+      - security
+    <<: *hardening
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      # ZAP writes its generated plan/session data under $HOME.
+      - /home/zap:size=512m,uid=1000,gid=1000,mode=0700
+    volumes:
+      - ./security-reports/dast:/zap/wrk:rw
+      - ./scripts/dast:/zap/plans:ro
+    environment:
+      HOME: /home/zap
+      ZAP_AUTH_USERNAME: ${ZAP_AUTH_USERNAME:-demo-student01}
+      ZAP_AUTH_PASSWORD: ${ZAP_AUTH_PASSWORD:-DemoPass123!}
+    networks:
+      - edge
+    depends_on:
+      waf:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    shm_size: "256mb"
+
 volumes:
   mongo-data:
   mongo-config:
@@ -529,6 +619,7 @@ volumes:
   waf-config:
   waf-modsecurity:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   loki-data:
   alloy-data:

@@ -18,6 +18,7 @@ export default defineConfig({
       { text: 'Project Structure & Architecture', link: '/architecture' },
       { text: 'Development Workflow & Code Review', link: '/workflow' },
       { text: 'Secure Coding & Secrets', link: '/secure-coding' },
+      { text: 'Incident Response', link: '/incident-response' },
       { text: 'Pipeline & Code Analysis', link: '/pipeline' },
       { text: 'Security Reports', link: '/security-reports' },
       { text: 'Secrets Management', link: '/secrets-management' },

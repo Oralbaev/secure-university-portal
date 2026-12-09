@@ -9,7 +9,8 @@ const SCHEMAS = {
   REQUESTS: 'StudentRequests',
   MESSAGES: 'Messages',
   STUDENT_FILES: 'StudentFiles',
-  AUDIT_LOGS: 'AuditLogs'
+  AUDIT_LOGS: 'AuditLogs',
+  INCIDENTS: 'Incidents'
 }
 
 module.exports = SCHEMAS
