@@ -22,9 +22,9 @@ USER root
 RUN apk del nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
     && apk add --no-cache 'nginx>=1.30.8-r2' \
     && apk upgrade --no-cache
-USER 101
 
 # The nginx config is mounted by compose; only the built assets are baked in.
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 8080
+USER nginx
