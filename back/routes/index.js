@@ -11,7 +11,8 @@ const routeModules = [
   require('../modules/requests/requests.routes'),
   require('../modules/messages/messages.routes'),
   require('../modules/files/files.routes'),
-  require('../modules/audit/audit.routes')
+  require('../modules/audit/audit.routes'),
+  require('../modules/incidents/incidents.routes')
 ]
 
 module.exports = (app) => {

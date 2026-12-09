@@ -46,6 +46,7 @@ HTTP on port 80 redirects to HTTPS on port 443.
 - [Identity management demonstration](docs/IDENTITY_DEMO.md)
 - [Academic records demonstration](docs/ACADEMIC_RECORDS_DEMO.md)
 - [DAST and fuzzing](docs/security/DAST_AND_FUZZING.md)
+- [Incident response plan](docs/INCIDENT_RESPONSE.md)
 
 ## Run with Docker (container baseline)
 

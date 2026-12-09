@@ -1,25 +1,25 @@
-# Observability stack (Phase 4)
+# Observability stack
 
 The local monitoring tier runs beside the application stack:
 
 ```text
 api:5001/metrics ─┐
 cadvisor:8080 ────┤
-node-exporter ────┼──▶ prometheus:9090 ──┐
-loki:3100 ────────┤                     ├──▶ grafana:3000 (127.0.0.1)
-alloy:12345 ──────┘                     │
-                                        │
-docker JSON logs ──▶ alloy ──▶ loki ────┘
+node-exporter ────┼──▶ prometheus:9090 ──┬──▶ grafana:3000 (127.0.0.1)
+loki:3100 ────────┤                      └──▶ alertmanager:9093 ──▶ Telegram
+alloy:12345 ──────┘
+docker JSON logs ──▶ alloy ──▶ loki
 ```
 
-The WAF remains the only service with public host ports. Prometheus, Grafana and
-Loki publish on loopback only:
+The WAF remains the only service with public host ports. Prometheus, Grafana,
+Loki and Alertmanager publish on loopback only:
 
 | Service | Loopback URL |
 |---|---|
 | Grafana | <http://127.0.0.1:3000> |
 | Prometheus | <http://127.0.0.1:9090> |
 | Loki | <http://127.0.0.1:3100> |
+| Alertmanager | <http://127.0.0.1:9093> |
 
 Grafana's admin user is `admin`; its password comes from
 `GRAFANA_ADMIN_PASSWORD` (default `change-me-local` for local dev).
@@ -29,6 +29,7 @@ Grafana's admin user is `admin`; its password comes from
 | Component | Image | Purpose |
 |---|---|---|
 | Prometheus | `prom/prometheus:v3.16.0` | Metrics scrape, 7-day / 1 GB TSDB retention |
+| Alertmanager | `prom/alertmanager:v0.28.1` | Alert routing and optional Telegram delivery |
 | Grafana | `grafana/grafana:13.2.7` | Provisioned Prometheus/Loki dashboards |
 | Loki | `grafana/loki:3.6.22` | Log store, 7-day retention |
 | Alloy | `grafana/alloy:v1.22.0` | Docker log collection and Loki push |
@@ -36,8 +37,11 @@ Grafana's admin user is `admin`; its password comes from
 | node-exporter | `prom/node-exporter:v1.13.1` | Host CPU, memory and filesystem |
 | docker-socket-proxy | `tecnativa/docker-socket-proxy:3.4` (pinned digest) | Read-only Docker API access for Alloy/cAdvisor |
 
-Alert rules and Alertmanager are intentionally not configured yet. Prometheus
-is scrape-only; Phase 7 can add rules without changing this topology.
+Prometheus loads alerting rules from
+`docker/observability/prometheus/alerts.yml` and sends firing alerts to
+Alertmanager. Alertmanager routes them to Telegram when real credentials are
+configured; otherwise the stack still starts and rules remain visible in the
+Prometheus UI. See [Alerts](#alerts) below.
 
 ## Hardening
 
@@ -49,6 +53,7 @@ filesystem and bounded tmpfs for writable scratch space.
 | Service | User | Notes |
 |---|---|---|
 | Prometheus | `65534:65534` | Named data volume at `/prometheus` |
+| Alertmanager | `65534:65534` | Data volume at `/alertmanager`; config read-only |
 | Grafana | `472:472` | Data volume plus read-only provisioning/dashboards |
 | Loki | `10001:10001` | Data volume at `/loki` |
 | Alloy | `473:473` | Data volume for positions; config read-only |
@@ -112,9 +117,75 @@ Provisioned automatically from `grafana/dashboards/`:
 | `uninet-containers` | Container CPU/memory/limits/uptime/restarts plus host CPU/memory/disk |
 | `uninet-mongo` | Mongo connection gauge, Mongo container resources, API process health |
 | `uninet-auth` | 401/403 rate, top routes, recent failed requests |
+| `uninet-security` | Active incidents by severity, security events by category, auth-failure rate, API 5xx ratio and incident audit logs |
 
 The auth-failure panels use the API's
-`uninet_auth_failures_total{method,route,status}` counter.
+`uninet_auth_failures_total{method,route,status}` counter. The security dashboard
+also uses `uninet_security_events_total` and `uninet_incidents_open` from the
+incident module.
+
+## Alerts
+
+`prometheus/alerts.yml` defines three rule groups:
+
+| Group | Alerts |
+|---|---|
+| `uninet-availability` | API scrape down, API 5xx ratio above 5%, MongoDB unavailable, container restart |
+| `uninet-security` | Elevated 401/403 rate, open SEV1 incident |
+| `uninet-capacity` | Host root filesystem below 10% free, host memory above 90% |
+
+Rules are visible under Prometheus **Alerts** and are backed by the
+`uninet-security` Grafana dashboard. Alertmanager groups them and sends
+Telegram messages for firing and resolved alerts. The response steps are in
+`docs/INCIDENT_RESPONSE.md`.
+
+### Telegram delivery
+
+Set real values in the gitignored `.env`:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=<token from @BotFather>
+TELEGRAM_CHAT_ID=<chat id, negative for a group>
+```
+
+The same variables are used by the optional production error notification. Use
+a private chat, and never put tokens, passwords, connection strings or student
+data in alert annotations.
+
+Without real values the stack still starts: Alertmanager uses harmless
+placeholders and delivery fails only when an alert fires. Recreate it after
+changing `.env`:
+
+```bash
+docker compose up -d --force-recreate alertmanager
+curl -s http://127.0.0.1:9093/-/healthy
+```
+
+Send a short-lived test alert without stopping any service:
+
+```bash
+python3 - <<'PY'
+import json, urllib.request
+from datetime import datetime, timedelta, timezone
+now = datetime.now(timezone.utc)
+payload = [{
+  "labels": {"alertname": "UninetTestAlert", "severity": "warning", "service": "uninet-test"},
+  "annotations": {"summary": "UNINET test alert", "description": "Testing Telegram delivery."},
+  "startsAt": now.isoformat(),
+  "endsAt": (now + timedelta(minutes=2)).isoformat(),
+}]
+req = urllib.request.Request(
+  "http://127.0.0.1:9093/api/v2/alerts",
+  data=json.dumps(payload).encode(),
+  headers={"Content-Type": "application/json"},
+  method="POST",
+)
+print(urllib.request.urlopen(req).status)
+PY
+```
+
+Confirm the firing and resolved messages arrive, then remove any test alert
+with `amtool` or the Alertmanager UI silence page.
 
 ## Operations
 
@@ -126,7 +197,7 @@ docker compose up -d --build --wait
 docker compose ps
 
 # Follow monitoring logs
-docker compose logs -f prometheus grafana loki alloy cadvisor
+docker compose logs -f prometheus alertmanager grafana loki alloy cadvisor
 
 # Reset Grafana state/password (also deletes its local database)
 docker compose rm -sf grafana
@@ -140,6 +211,10 @@ docker compose up -d --wait grafana
 # Prometheus targets
 curl -s http://127.0.0.1:9090/api/v1/targets | jq -r \
   '.data.activeTargets[] | "\(.labels.job) \(.health)"'
+
+# Alertmanager health and alertmanager discovery
+curl -s http://127.0.0.1:9093/-/healthy
+curl -s http://127.0.0.1:9090/api/v1/alertmanagers | jq
 
 # Grafana datasources and dashboards (curl prompts for the admin password)
 curl -s -u admin http://127.0.0.1:3000/api/datasources | jq

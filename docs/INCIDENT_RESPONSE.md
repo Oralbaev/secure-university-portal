@@ -1,0 +1,194 @@
+# Incident Response Plan
+
+This plan describes how the UNINET team detects, triages, contains, recovers
+from and reviews security incidents. It applies to the application, the
+container stack, the edge WAF and the local monitoring tier.
+
+The plan uses synthetic development data only. Never copy real student records,
+passwords, tokens or secret values into incident notes, tickets, screenshots or
+chat. When evidence is required, preserve it privately and record only
+sanitized summaries.
+
+## 1. Objectives
+
+- Protect student records, credentials, tokens and the host/container runtime.
+- Restore normal service with a known, verified state.
+- Preserve enough evidence to understand what happened without spreading
+  sensitive data.
+- Turn every incident into a concrete control or detection improvement.
+
+## 2. Severity matrix
+
+Severity is set from the highest credible impact on confidentiality, integrity
+or availability. When unsure, start one level higher and downgrade after triage.
+
+| Severity | Definition | Examples | Initial response | Update cadence |
+|---|---|---|---|---|
+| **SEV1 Critical** | Confirmed or imminent compromise of credentials, signing secrets, the host runtime or a large set of student records; or a full outage. | JWT secret leaked, host/container breakout, administrator account takeover, database exposed, WAF bypass leading to data access. | Start immediately. Assign an incident commander, isolate affected systems and preserve evidence. | Every 30 minutes until contained. |
+| **SEV2 High** | Confirmed unauthorized access to a limited data set, a working exploit against a privileged route, or sustained degradation. | One student's grades exposed, token replay, container image compromise, monitoring compromise with secret exposure. | Start within 1 hour. Contain the path and validate scope. | Every 2 hours until contained. |
+| **SEV3 Medium** | Suspicious activity or a limited control gap without confirmed sensitive-data impact. | Repeated failed logins, WAF alert spike, log-injection attempt, TLS misconfiguration without evidence of interception. | Triage the same business day. | Daily until resolved. |
+| **SEV4 Low** | Policy deviation, low-impact finding or a failed attempt that was blocked. | Single blocked SQLi probe, expired local certificate warning, benign scanner traffic. | Triage within two business days. | At resolution. |
+
+Open critical incidents are counted by `uninet_incidents_open{severity="sev1"}`
+and raise the `UninetOpenCriticalIncidents` alert.
+
+## 3. Roles
+
+A small team may hold several roles at once, but each role must be explicitly
+assigned at the start of a SEV1 or SEV2.
+
+| Role | Responsibility |
+|---|---|
+| **Incident commander (IC)** | Owns the response, sets severity, assigns tasks, approves containment actions and decides when to close. |
+| **Security lead** | Investigates the attack path, scopes affected data, recommends containment and coordinates secret rotation. |
+| **Operations/engineering** | Applies infrastructure and application fixes, restores service and verifies health. |
+| **Communications lead** | Prepares internal updates and any approved external notice; never includes secrets or real student data. |
+| **Scribe/evidence handler** | Keeps the timeline, records decisions, preserves sanitized evidence and starts the postmortem. |
+
+## 4. Detection sources
+
+| Source | Signal | Where to look |
+|---|---|---|
+| Prometheus alerts | API down, 5xx ratio, Mongo down, auth-failure spike, container restart, disk/memory pressure, open SEV1 | Prometheus **Alerts**, Alertmanager (`127.0.0.1:9093`), optional Telegram delivery |
+| Grafana dashboards | API latency/errors, containers, Mongo state, auth failures, security incidents | `uninet-api`, `uninet-containers`, `uninet-mongo`, `uninet-auth`, `uninet-security` |
+| Loki | Structured API and WAF logs, incident audit events | Grafana Explore or Loki API |
+| Audit log | Sign-ins, account/role changes, grade/enrollment changes, incident changes | Admin **Audit log** page or `/api/audit` |
+| WAF audit log | Blocked SQLi/XSS/traversal and anomaly scores | `docker compose logs waf` (JSON, `AHZ` parts) |
+| DAST and fuzzing | New High/Medium findings, server errors, transport failures | `security-reports/` (local), committed sanitized evidence |
+| User or staff report | Unexpected account activity, missing data, browser warnings | Direct report to the security lead |
+
+## 5. Lifecycle
+
+1. **Detect and report.** Record the time, source, affected service and initial
+   observation. Open an incident record with a severity and category.
+2. **Triage.** Confirm whether the signal is real, identify affected assets and
+   set or adjust severity. Preserve logs before restarting anything.
+3. **Contain.** Stop the attack path with the least disruptive action: revoke
+   tokens, disable a route, block a source at the WAF, stop a compromised
+   container, or isolate the host. Do not destroy evidence.
+4. **Eradicate.** Remove the cause: patch the application, rotate the secret,
+   rebuild the image, fix the WAF rule, or correct the configuration.
+5. **Recover.** Restore service, verify health and metrics, confirm the attack
+   path is closed and monitor for recurrence.
+6. **Close and review.** Record the final status, complete the postmortem and
+   create tracked actions with owners and dates.
+
+Every status, severity and owner change is recorded in the incident timeline
+and the audit log.
+
+## 6. Evidence handling
+
+- Capture timestamps, container names, request IDs and sanitized log excerpts.
+- Copy evidence before restarting or removing a container. Keep it in a private
+  location outside the repository.
+- Redact passwords, bearer tokens, cookies, signing keys, connection strings and
+  real student data before sharing.
+- Never run `docker compose down -v` during an incident; it deletes the database
+  and uploads. Use targeted `docker compose stop`/`rm` only after evidence is
+  preserved.
+- Record who collected each artifact, when, and where it is stored.
+- Delete evidence when the retention period ends, unless a legal or policy
+  requirement says otherwise.
+
+## 7. Runbooks by threat
+
+These map to the T1–T20 threats in
+[ARCHITECTURE_AND_THREAT_MODEL.md](ARCHITECTURE_AND_THREAT_MODEL.md). Use the
+specific steps that match the observed behavior.
+
+| ID | Scenario | First actions | Containment and recovery |
+|---|---|---|---|
+| T1 | Stolen or guessed credentials | Review `auth.login` failures/successes, source IPs and the affected account's actions. | Disable or reset the account, revoke tokens, block the source, notify the owner and add MFA/lockout follow-up. |
+| T2 | Stolen or replayed JWT | Identify the token's user and recent routes; check for impossible travel or unusual access. | Increment token version or force logout, shorten expiry, review browser-storage exposure and add a regression test. |
+| T3 | Student reads another student's grades | Preserve the audit trail and the exact request. Identify the records returned. | Fix the ownership check, add allowed/denied tests, notify the privacy owner and assess notification duties. |
+| T4 | Student or teacher performs admin actions | Review role, status, grade and enrollment changes in the audit log. | Remove the role or disable the account, revert unauthorized changes, revoke tokens and review administrator routes. |
+| T5 | Unauthorized access to products or private data | Determine whether the route is public or the filter is too broad. | Restrict the route, correct the filter, review exposure and add an authorization test. |
+| T6 | Malformed input corrupts data | Capture a sanitized payload and the affected records. | Disable the write path if needed, fix validation, repair data from a known-good source and add boundary tests. |
+| T7 | Secret exposed through source control or a build | Identify the secret and its reachable history or bundle. | Rotate the secret, redeploy, coordinate history cleanup, run a full secret scan and add a blocking scan gate. |
+| T8 | Sensitive data in logs or error responses | Locate the log stream and confirm whether it left the host (for example Telegram). | Stop the export, rotate any exposed credential, purge affected logs, fix redaction and review log access. |
+| T9 | Denial of service or resource exhaustion | Check API latency, 5xx, CPU/memory, connection counts and request patterns. | Apply WAF/source blocks, tighten rate limits, restart the affected service and verify recovery before closing. |
+| T10 | Traffic intercepted or modified | Check TLS termination, certificate validity, redirect behavior and proxy headers. | Enforce HTTPS, replace the certificate, rotate credentials/tokens if exposure is possible and review HSTS. |
+| T11 | Dependency or package compromise | Identify the package version and when it entered the build. | Pin or revert the dependency, rebuild from clean inputs, rotate secrets, scan the image and publish an advisory if needed. |
+| T12 | Container escape | Isolate the host from the network, preserve container and host evidence, and do not reuse the host. | Kill the container, rebuild the host, rotate every secret it could reach, review capabilities/mounts and add runtime detection. |
+| T13 | Image supply-chain compromise | Stop pulls of the affected image and identify running containers. | Pin a known-good digest, rebuild from a clean base, rotate secrets, verify image provenance and add scanning gates. |
+| T14 | Docker socket exposure | Confirm which container can reach the socket proxy and what it queried. | Remove or restrict socket access, rotate secrets visible through inspection, review container inventory and use a read-only proxy only. |
+| T15 | WAF bypass | Capture the request, the matched rule and the application response. | Add a narrow WAF regression test or exclusion fix, patch the application control, review CRS tuning and rescan. |
+| T16 | Metrics or log leakage | Identify the exposed endpoint and whether secrets or records were present. | Restore loopback-only binding, rotate exposed secrets, purge data, fix redaction and review retention/access. |
+| T17 | Log injection | Preserve the raw log and identify the injected field. | Sanitize rendering and queries, add field allowlisting/encoding, fix the input path and verify Loki output. |
+| T18 | Monitoring compromise | Isolate Grafana, Prometheus, Alertmanager, Loki, Alloy and cAdvisor; preserve their logs. | Rotate the Grafana admin password, Telegram bot token and any app secrets visible to the monitoring tier, rebuild containers and review dashboards/datasources. |
+| T19 | TLS misconfiguration | Check the certificate chain, hostname, expiry, redirect and cipher policy. | Replace the certificate, enforce redirect/HSTS, verify with an external TLS check and rotate credentials if interception is plausible. |
+| T20 | Secrets exposed at runtime | Check compose defaults, container environment, `docker inspect` access and the socket proxy. | Rotate the JWT key and admin passwords, remove defaults, add a secret manager and restrict inspection to trusted operators. |
+
+## 8. Communication
+
+- Use a private channel for SEV1/SEV2; do not post secrets, tokens or real
+  student data. When Telegram delivery is configured, Alertmanager sends only
+  the alert name, severity, service and summary/description.
+- Internal updates state severity, impact, current action and next update time.
+- External or regulatory notification is a management decision. Draft language
+  with the communications lead and have it reviewed before sending.
+- If an incident affects real users, provide clear guidance such as password
+  reset or session re-login, without describing exploitable details.
+
+## 9. Post-incident review
+
+Hold a blameless review within five business days for SEV1/SEV2 and within ten
+days for SEV3. Record:
+
+- timeline of detection, containment, recovery and closure;
+- root cause and the control that failed or was missing;
+- what detection did or did not catch;
+- data and systems affected, with sanitized scope;
+- actions with an owner and due date;
+- whether the severity was correct.
+
+Postmortem template:
+
+```markdown
+# Incident postmortem: <short title>
+
+- Incident ID:
+- Severity:
+- Date and duration:
+- Incident commander:
+- Systems and data affected:
+- Current status:
+
+## Summary
+
+## Timeline
+
+| Time (UTC) | Event |
+|---|---|
+
+## Root cause
+
+## Detection and response
+
+## What went well
+
+## What needs improvement
+
+## Actions
+
+| Action | Owner | Due date | Status |
+|---|---|---|---|
+```
+
+## 10. Testing and maintenance
+
+- Rehearse a tabletop exercise each quarter using one SEV1 and one SEV2 scenario.
+- Verify that the Prometheus alert rules load, Alertmanager is healthy, a test
+  alert reaches the configured Telegram chat, and the security dashboard shows
+  live data.
+- After each incident, update this plan, the runbook row, or the alert rule that
+  failed to catch the issue.
+- Keep the threat model and this plan aligned; a new threat or control should
+  add or change a runbook row.
+
+## 11. Related documents
+
+- [Architecture and threat model](ARCHITECTURE_AND_THREAT_MODEL.md)
+- [DAST and fuzzing](security/DAST_AND_FUZZING.md)
+- [Observability stack](../docker/observability/README.md)
+- [Edge WAF](../docker/waf/README.md)
