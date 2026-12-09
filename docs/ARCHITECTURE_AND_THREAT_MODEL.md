@@ -219,7 +219,9 @@ comma-separated. The bands match section 6.1: 1–4 Low, 5–9 Medium, 10–15 H
   residual heat map. They will be produced only after incident management and
   response controls exist, so detection and recovery can be scored. Until then
   every register row reads `TBD — residual scoring pending`, and this document
-  does not claim the threat model is complete.
+  does not claim the threat model is complete. The detection, triage and
+  response controls that the residual pass will assess are described in
+  [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
 
 ## 7. Security requirements derived from the model
 

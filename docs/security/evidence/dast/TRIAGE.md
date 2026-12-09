@@ -47,11 +47,11 @@ elements and `style` attributes at runtime. Removing `'unsafe-inline'` from
 `form-action 'self'`, and the API returns JSON only. Revisit if the frontend
 moves to static extracted CSS.
 
-## Fixed during this phase
+## Fixed during this work
 
 The first baseline run found the following Medium/Low header findings. They
-were fixed in `docker/web/nginx.conf` (web tier; the Phase 3 WAF/TLS/CRS setup
-was not changed):
+were fixed in `docker/web/nginx.conf` (web tier; the WAF/TLS/CRS setup was not
+changed):
 
 - **10020 Missing Anti-clickjacking Header** — added `X-Frame-Options: DENY`
   and `frame-ancestors 'none'`.
