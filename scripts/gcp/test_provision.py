@@ -10,7 +10,7 @@ import unittest
 
 @unittest.skipUnless(os.environ.get("UNINET_TEST_BASH"), "Set the local Bash path for the fake CLI test.")
 class ProvisionTests(unittest.TestCase):
-    def test_plan_repeat_apply_and_owned_resource_drift(self):
+    def test_plan_repeat_apply_nat_errors_and_owned_resource_drift(self):
         root = Path(__file__).resolve().parents[2]
         vm, project = "uninet-fixture", "synthetic-local"
         owner = f"uninet-devsecops:{project}:{vm}"
@@ -65,9 +65,16 @@ key = a[a.index(verb) + 1]
 if key.endswith("-runtime"): key += "@synthetic-local.iam.gserviceaccount.com"
 if verb == "create":
     assert key in data and key not in seen
+    if key.endswith("-deny-ingress"):
+        assert "--action=DENY" in a and "--rules=all" in a
+        assert not any(arg.startswith("--deny=") for arg in a)
     state.write_text(json.dumps(seen + [key]))
 elif key in seen:
     print(json.dumps(data[key]))
+elif key.endswith("-nat"):
+    message = os.environ.get("MOCK_NAT_ERROR", f"NAT `{key}` not found")
+    print(f"ERROR: (gcloud.compute.routers.nats.describe) {message}", file=sys.stderr)
+    sys.exit(1)
 else:
     print("NOT_FOUND", file=sys.stderr)
     sys.exit(1)
@@ -79,7 +86,11 @@ else:
                    "GCLOUD_BIN": fake.as_posix(), "GCP_PROJECT": project, "GCP_REGION": "us-central1",
                    "GCP_ZONE": "us-central1-a", "GCP_VM": vm}
             command = [shell, "infrastructure/gcp/provision.sh"]
-            run = lambda mode: subprocess.run([*command, mode], cwd=root, env=env, text=True, capture_output=True)
+
+            def run(mode, **overrides):
+                return subprocess.run([*command, mode], cwd=root, env={**env, **overrides},
+                                      text=True, capture_output=True)
+
             plan = run("--plan")
             self.assertEqual(plan.returncode, 0, plan.stderr)
             self.assertFalse(trace.exists())
@@ -89,6 +100,22 @@ else:
             second = run("--apply")
             self.assertEqual(second.returncode, 0, second.stderr)
             self.assertEqual(trace.read_text().splitlines().count("create"), 8)
+            provisioned = state.read_text()
+            nat = vm + "-nat"
+            without_nat = json.dumps([resource for resource in json.loads(provisioned) if resource != nat])
+            for message in (
+                "PERMISSION_DENIED: compute.routers.get denied or resource NOT_FOUND",
+                "UNAUTHENTICATED: active account does not exist",
+                "ConnectionError: DNS hostname was not found",
+                "NAT `unrelated-nat` not found",
+            ):
+                with self.subTest(nat_error=message):
+                    state.write_text(without_nat)
+                    failed = run("--apply", MOCK_NAT_ERROR=message)
+                    self.assertEqual(failed.returncode, 1, failed.stderr)
+                    self.assertIn("Unable to inspect resource safely: nat", failed.stderr)
+                    self.assertEqual(trace.read_text().splitlines().count("create"), 8)
+            state.write_text(provisioned)
             fixtures[network]["description"] = "unrelated"
             payload.write_text(json.dumps(fixtures))
             third = run("--apply")

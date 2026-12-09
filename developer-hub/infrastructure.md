@@ -77,7 +77,7 @@ gcloud iam service-accounts add-iam-policy-binding "$VM_SA" --project="$GCP_PROJ
 gcloud iam roles create uninetDeploymentProjectRead --project="$GCP_PROJECT" \
   --permissions=compute.projects.get --stage=GA
 gcloud projects add-iam-policy-binding "$GCP_PROJECT" --member="$MEMBER" \
-  --role="projects/$GCP_PROJECT/roles/uninetDeploymentProjectRead"
+  --role="projects/$GCP_PROJECT/roles/uninetDeploymentProjectRead" --condition=None
 ```
 
 Set the workflow variables `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_DEPLOY_SERVICE_ACCOUNT` and `GCP_WIF_PROVIDER`. The provider value is `projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER`. Set `GCP_SSH_KNOWN_HOSTS` to the verified public host key under the alias `compute.<instance-numeric-id>`. Verify it with the VM administrator before authorizing the first run. SSH rejects unrecognized host keys.

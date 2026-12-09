@@ -64,7 +64,8 @@ ensure() {
   elif output=$("${cloud[@]}" "${describe[@]}" --format=json 2>&1); then
     python3 "$root/scripts/gcp/cloud.py" "$kind" "$owner" "$vm" "$vpc" "$subnet" "$cidr" "$machine" "$disk" "$email" <<< "$output"
     printf 'Verified existing %s.\n' "$kind"
-  elif [[ $output == *'was not found'* || $output == *'does not exist'* || $output == *'NOT_FOUND'* ]]; then
+  elif [[ $kind == nat && $output == "ERROR: (gcloud.compute.routers.nats.describe) NAT \`$nat\` not found" ]] ||
+       [[ $kind != nat && ( $output == *'was not found'* || $output == *'does not exist'* || $output == *'NOT_FOUND'* ) ]]; then
     "${cloud[@]}" "$@"
     output=$("${cloud[@]}" "${describe[@]}" --format=json)
     python3 "$root/scripts/gcp/cloud.py" "$kind" "$owner" "$vm" "$vpc" "$subnet" "$cidr" "$machine" "$disk" "$email" <<< "$output"
@@ -87,7 +88,7 @@ ensure iap compute firewall-rules describe "$vm-iap-ssh" -- \
   compute firewall-rules create "$vm-iap-ssh" "--network=$vpc" --direction=INGRESS --priority=900 --allow=tcp:22 \
     --source-ranges=35.235.240.0/20 "--target-tags=$vm" "--description=$owner"
 ensure deny compute firewall-rules describe "$vm-deny-ingress" -- \
-  compute firewall-rules create "$vm-deny-ingress" "--network=$vpc" --direction=INGRESS --priority=1000 --deny=all \
+  compute firewall-rules create "$vm-deny-ingress" "--network=$vpc" --direction=INGRESS --priority=1000 --action=DENY --rules=all \
     --source-ranges=0.0.0.0/0 "--target-tags=$vm" "--description=$owner"
 if [[ $mode == --apply ]]; then
   rules=$("${cloud[@]}" compute firewall-rules list "--filter=network:$vpc" --format=json)
