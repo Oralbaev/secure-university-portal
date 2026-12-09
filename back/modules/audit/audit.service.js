@@ -1,5 +1,6 @@
 const BaseService = require('../../helpers/base-service/BaseService')
 const { AuditLogs } = require('../../models')
+const logger = require('../../helpers/observability/logger')
 
 const SENSITIVE_KEY = /pass|token|secret|hash|grade|score/i
 
@@ -42,7 +43,7 @@ class AuditService extends BaseService {
         details: redact(details)
       })
     } catch (error) {
-      console.error('Audit log write failed:', error.message)
+      logger.error({ err: error }, 'audit log write failed')
     }
   }
 }

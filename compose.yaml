@@ -1,0 +1,548 @@
+# Container baseline + hardening.
+# Topology: waf -> web -> api -> mongo. Only the WAF publishes a host port.
+# The API and MongoDB are reachable only on internal Docker networks.
+
+name: uninet
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Applied to every service: no privilege escalation and no Linux capabilities.
+# Services add only what they explicitly need on top of this.
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *default-logging
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    <<: *hardening
+    # Official image user. The named volumes inherit 999:999 ownership.
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    networks:
+      - data
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "db.adminCommand({ ping: 1 }).ok",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build:
+      context: ./back
+    restart: unless-stopped
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      # Containers run in production mode so the API binds 0.0.0.0 and the
+      # error handler hides internals. Use a real 32+ byte key outside local dev.
+      NODE_ENV: production
+      PORT: 5001
+      MONGO_DB_URL: mongodb://mongo:27017/uninet
+      SECRET_KEY: ${SECRET_KEY:-dev-only-secret-key-change-me-32bytes!}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://localhost}
+      # Absolute path on the private upload volume.
+      UPLOAD_DIR: /data/uploads
+      # waf -> web -> api: two trusted proxies in front of Express.
+      TRUST_PROXY: 2
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - uploads:/data/uploads
+    networks:
+      - app
+      - data
+      - monitoring
+    depends_on:
+      mongo:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: "0.50"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5001/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  web:
+    build:
+      context: ./front
+      args:
+        VITE_API_URL: /api
+    restart: unless-stopped
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/cache/nginx:size=64m,mode=1777
+    volumes:
+      - ./docker/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - edge
+      - app
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: "0.25"
+    pids_limit: 128
+    ulimits:
+      nofile: 1024
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  waf:
+    # OWASP ModSecurity CRS edge. The image runs as nginx (uid 101) on
+    # unprivileged ports 8080/8443; compose publishes 80/443.
+    image: owasp/modsecurity-crs:4.30.0-nginx-202611190211
+    restart: unless-stopped
+    <<: *hardening
+    user: "101:101"
+    read_only: true
+    # The entrypoint regenerates nginx config, TLS certs and ModSecurity setup
+    # at startup. Keep those writes on named volumes, and keep all request
+    # scratch space on bounded tmpfs.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /tmp/modsecurity/tmp:size=32m,uid=101,gid=101,mode=0700
+      - /tmp/modsecurity/upload:size=32m,uid=101,gid=101,mode=0700
+      - /tmp/modsecurity/data:size=16m,uid=101,gid=101,mode=0700
+      - /var/cache/nginx:size=64m,uid=101,gid=101,mode=0700
+      - /var/log/nginx:size=32m,uid=101,gid=101,mode=0700
+      - /var/log/modsecurity:size=32m,uid=101,gid=101,mode=0700
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    volumes:
+      - waf-config:/etc/nginx
+      - waf-modsecurity:/etc/modsecurity.d
+      - ./docker/waf/crs-exclusions.conf:/opt/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
+    environment:
+      BACKEND: http://web:8080
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      PORT: "8080"
+      SSL_PORT: "8443"
+      # Redirect every plain-HTTP request to the published HTTPS port.
+      NGINX_ALWAYS_TLS_REDIRECT: "on"
+      SSL_REDIRECT_PORT: ${HTTPS_PORT:-443}
+      NGINX_X_FORWARDED_PORT: ${HTTPS_PORT:-443}
+      # Self-signed certificate: no OCSP stapling warning.
+      SSL_OCSP_STAPLING: "off"
+      # CRS policy is pinned in docker/waf/crs-exclusions.conf. MANUAL_MODE
+      # stops the entrypoint from editing the read-only CRS setup file.
+      MANUAL_MODE: "1"
+      MODSEC_RULE_ENGINE: "on"
+      MODSEC_REQ_BODY_ACCESS: "on"
+      MODSEC_REQ_BODY_LIMIT: "13107200"
+      MODSEC_REQ_BODY_NOFILES_LIMIT: "131072"
+      MODSEC_REQ_BODY_LIMIT_ACTION: Reject
+      MODSEC_AUDIT_ENGINE: RelevantOnly
+      MODSEC_AUDIT_LOG: /dev/stdout
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      # A=header, H=trailer, Z=boundary. No request/response headers or
+      # bodies, so JWTs, passwords and uploaded content stay out of logs.
+      MODSEC_AUDIT_LOG_PARTS: AHZ
+      LOGLEVEL: warn
+    networks:
+      - edge
+    depends_on:
+      web:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: "0.50"
+    pids_limit: 128
+    ulimits:
+      nofile: 1024
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------
+  # Observability (Phase 4). All UI/API bindings are loopback-only; Prometheus
+  # and Grafana reach each other over the dedicated monitoring network.
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--storage.tsdb.retention.size=1GB"
+      - "--web.listen-address=0.0.0.0:9090"
+      - "--web.external-url=http://127.0.0.1:9090/"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - prometheus-data:/prometheus
+      - ./docker/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - monitoring
+    depends_on:
+      api:
+        condition: service_healthy
+      cadvisor:
+        condition: service_healthy
+      node-exporter:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+      alloy:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: "0.50"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:9090/-/healthy >/dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  grafana:
+    image: grafana/grafana:13.2.7
+    restart: unless-stopped
+    <<: *hardening
+    user: "472:472"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/log/grafana:size=32m,mode=1777
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./docker/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-local}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_LOG_MODE: console
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3000
+      GF_PATHS_DATA: /var/lib/grafana
+      GF_PATHS_LOGS: /var/log/grafana
+    networks:
+      - monitoring
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: "0.50"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  loki:
+    image: grafana/loki:3.6.22
+    restart: unless-stopped
+    <<: *hardening
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    command:
+      - "-config.file=/etc/loki/loki-config.yaml"
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - loki-data:/loki
+      - ./docker/observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+    networks:
+      - monitoring
+    mem_limit: 512m
+    cpus: "0.50"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/loki",
+          "-version",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    <<: *hardening
+    user: "473:473"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    command:
+      - "run"
+      - "/etc/alloy/config.alloy"
+      - "--storage.path=/var/lib/alloy/data"
+      - "--server.http.listen-addr=0.0.0.0:12345"
+    volumes:
+      - alloy-data:/var/lib/alloy
+      - ./docker/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    networks:
+      - monitoring
+      - monitoring-docker
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: "0.25"
+    pids_limit: 128
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/bin/bash",
+          "-c",
+          'exec 3<>/dev/tcp/127.0.0.1/12345; printf "GET /-/ready HTTP/1.0\r\n\r\n" >&3; grep -q "200 OK" <&3',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  cadvisor:
+    # Reads host cgroups and containerd metadata. This is the one monitoring
+    # exception to non-root: it needs the root-owned containerd socket and
+    # cgroup view, but still drops all capabilities and is read-only.
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    restart: unless-stopped
+    <<: *hardening
+    user: "0:0"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    command:
+      - "-docker=tcp://docker-socket-proxy:2375"
+      - "-docker_only"
+      - "-housekeeping_interval=30s"
+      - "-global_housekeeping_interval=60s"
+      - "-disable_metrics=disk,diskIO,percpu,sched,tcp,udp,advtcp"
+      - "-store_container_labels=false"
+      - "-whitelisted_container_labels=com.docker.compose.service"
+    volumes:
+      - /sys:/sys:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+    networks:
+      - monitoring
+      - monitoring-docker
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: "0.50"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 10s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/host"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro,rslave
+    networks:
+      - monitoring
+    mem_limit: 64m
+    cpus: "0.25"
+    pids_limit: 64
+    ulimits:
+      nofile: 1024
+    stop_grace_period: 10s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:9100/metrics >/dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  docker-socket-proxy:
+    # Read-only Docker API proxy for Alloy and cAdvisor. No POST/exec/secrets/
+    # volumes/images; it is reachable only on the internal monitoring-docker
+    # network. It runs non-root with the host docker group as a supplement.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:176254e4ac5b6d95baa498748b832b7473708154724c5208fbb788efa38a5c28
+    restart: unless-stopped
+    <<: *hardening
+    user: "65534:65534"
+    group_add:
+      - "${DOCKER_GID:-984}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+      - /run:size=4m,mode=1777
+      - /var/lib/haproxy:size=4m,uid=65534,gid=65534,mode=0700
+    environment:
+      CONTAINERS: "1"
+      EVENTS: "1"
+      INFO: "1"
+      NETWORKS: "1"
+      VERSION: "1"
+      PING: "1"
+      POST: "0"
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - monitoring-docker
+    expose:
+      - "2375"
+    mem_limit: 64m
+    cpus: "0.25"
+    pids_limit: 64
+    ulimits:
+      # HAProxy needs room for its worker/listener FD table.
+      nofile: 16384
+    stop_grace_period: 10s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:2375/version >/dev/null || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  mongo-data:
+  mongo-config:
+  uploads:
+  # Seeded from the WAF image on first start; see docker/waf/README.md.
+  waf-config:
+  waf-modsecurity:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  alloy-data:
+
+networks:
+  # Host-facing network: only the WAF and the static web server.
+  edge:
+  # Application network: web can reach the API.
+  app:
+  # Data network: only the API and MongoDB; no route to the outside world.
+  data:
+    internal: true
+  # Observability network: Prometheus, Grafana, Loki and scrape targets.
+  monitoring:
+  # Docker API proxy network: only Alloy/cAdvisor and the socket proxy.
+  monitoring-docker:
+    internal: true

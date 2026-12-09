@@ -1,5 +1,6 @@
 const filesService = require('./files.service')
 const auditService = require('../audit/audit.service')
+const logger = require('../../helpers/observability/logger')
 const HttpError = require('../../helpers/errors/HttpError')
 const { isStaffOrAdmin } = require('../../helpers/auth/access')
 const { contentDisposition } = require('./file-types')
@@ -71,7 +72,7 @@ const FilesControllers = {
       'Content-Disposition': contentDisposition(file.originalName)
     })
     stream.on('error', (error) => {
-      console.error('File stream failed:', error.message)
+      logger.error({ err: error }, 'file stream failed')
       res.destroy(error)
     })
     stream.pipe(res)

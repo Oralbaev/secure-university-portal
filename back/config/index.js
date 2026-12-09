@@ -11,6 +11,7 @@ const config = {
   MONGO_DB_URL: process.env.MONGO_DB_URL,
   NODE_ENV: process.env.NODE_ENV,
   PORT: process.env.PORT,
+  LOG_LEVEL: process.env.LOG_LEVEL,
   CORS_ORIGINS: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim()),
