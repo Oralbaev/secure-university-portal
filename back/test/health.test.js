@@ -45,6 +45,7 @@ test('GET /metrics exposes Prometheus metrics', async () => {
   assert.match(body, /uninet_http_requests_total/)
   assert.match(body, /uninet_http_request_duration_seconds_bucket/)
   assert.match(body, /uninet_http_requests_in_flight/)
+  assert.match(body, /uninet_auth_failures_total/)
   assert.match(body, /uninet_mongo_up/)
   assert.match(body, /uninet_process_cpu_seconds_total/)
 })

@@ -34,16 +34,41 @@ The WAF generates a self-signed certificate on first start, so the browser
 shows a certificate warning; accept it for local development. `curl -k` works
 too. To use a real certificate, see `docker/waf/README.md`.
 
-Only the edge (`waf`) container publishes host ports (80 and 443). The API and
-MongoDB are reachable only on internal Docker networks. Every service runs as a
-non-root user with a read-only root filesystem, all Linux capabilities dropped,
-`no-new-privileges`, resource/pid limits and log rotation.
+Only the edge (`waf`) container publishes public host ports (80 and 443). The
+API and MongoDB are reachable only on internal Docker networks. Grafana,
+Prometheus and Loki are bound to `127.0.0.1` only. Every service runs with a
+read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`,
+resource/pid limits and log rotation. All services run as non-root except
+cAdvisor, which reads host cgroups and the root-owned containerd socket; see
+`docker/observability/README.md` for that documented exception.
 
 The edge runs OWASP CRS at paranoia level 1 with anomaly scoring. Its audit log
 is JSON on stdout and omits request/response headers and bodies, so credentials
 and uploaded content are not logged. Targeted CRS exclusions for JWTs,
 multipart filenames and password JSON fields are documented in
 `docker/waf/README.md`.
+
+## Observability
+
+The stack ships a local monitoring tier:
+
+- Prometheus, cAdvisor and node-exporter for metrics.
+- Grafana with provisioned datasources and dashboards for API latency/errors,
+  containers/host, MongoDB state and auth failures.
+- Loki plus Grafana Alloy for Docker JSON logs. Prometheus keeps 7 days or 1 GB;
+  Loki keeps 7 days with a ~1 GB ingestion budget.
+
+Access is loopback-only:
+
+```text
+Grafana     http://127.0.0.1:3000  (admin / GRAFANA_ADMIN_PASSWORD)
+Prometheus  http://127.0.0.1:9090
+Loki        http://127.0.0.1:3100
+```
+
+Alloy reads the Docker API through a read-only socket proxy; the proxy boundary,
+retention settings and verification commands are documented in
+`docker/observability/README.md`.
 
 Stop the stack with `docker compose down` (add `-v` to delete the database and
 upload volumes). A normal stop without `-v` keeps the WAF's generated config

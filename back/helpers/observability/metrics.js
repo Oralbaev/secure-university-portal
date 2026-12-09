@@ -36,6 +36,13 @@ const httpRequestsInFlight = new client.Gauge({
   registers: [register]
 })
 
+const authFailuresTotal = new client.Counter({
+  name: 'uninet_auth_failures_total',
+  help: 'Total number of authentication or authorization failures (401/403)',
+  labelNames: ['method', 'route', 'status'],
+  registers: [register]
+})
+
 const mongoUp = new client.Gauge({
   name: 'uninet_mongo_up',
   help: '1 when Mongoose reports an established connection, 0 otherwise',
@@ -80,6 +87,9 @@ const metricsMiddleware = (req, res, next) => {
     }
     httpRequestDuration.labels(labels).observe(seconds)
     httpRequestsTotal.labels(labels).inc()
+    if (res.statusCode === 401 || res.statusCode === 403) {
+      authFailuresTotal.labels(labels).inc()
+    }
   })
 
   return next()

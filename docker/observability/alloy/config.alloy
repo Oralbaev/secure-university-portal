@@ -1,0 +1,45 @@
+// Collect JSON logs from the running containers in this compose project.
+// Docker API access goes through the read-only socket proxy; Alloy never sees
+// the host Docker socket directly.
+discovery.docker "stack" {
+  host             = "tcp://docker-socket-proxy:2375"
+  refresh_interval = "15s"
+
+  filter {
+    name   = "status"
+    values = ["running"]
+  }
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=uninet"]
+  }
+}
+
+discovery.relabel "stack" {
+  targets = discovery.docker.stack.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "stack" {
+  host       = "tcp://docker-socket-proxy:2375"
+  targets    = discovery.relabel.stack.output
+  labels     = { job = "docker" }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
