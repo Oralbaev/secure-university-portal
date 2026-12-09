@@ -49,12 +49,13 @@
 cd B:\KBTU\7_Sem\SSSD\secure-university-portal\back
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm ci
+# Задайте SEED_STUDENT_PASSWORD в локальном .env перед запуском seed.
 npm run seed:student
 npm run seed:admin
 npm run dev
 ```
 
-Скрипт `seed:student` создаёт `student001`. Для локальной демонстрации пароль по умолчанию — `Student123!`, если переменная `SEED_STUDENT_PASSWORD` не задана. Скрипт администратора один раз покажет временный пароль. Сохраните его локально и не включайте в скриншоты, чат, коммиты или презентацию. Если учётные записи уже существуют в выбранной базе, повторное создание завершится отказом — это ожидаемо.
+Скрипт `seed:student` создаёт `student001`. Для локальной демонстрации задайте `SEED_STUDENT_PASSWORD` длиной от 10 до 128 символов. Скрипт администратора один раз покажет временный пароль. Сохраните его локально и не включайте в скриншоты, чат, коммиты или презентацию. Если учётные записи уже существуют в выбранной базе, повторное создание завершится отказом — это ожидаемо.
 
 `.env.example` содержит только настройки разработки. `SECRET_KEY=change-me` нельзя применять в production. Не публикуйте `.env` и не подключайте к демо настоящие данные.
 
@@ -98,9 +99,10 @@ curl.exe -i http://localhost:5001/api/users/me
 
 ```powershell
 $api = 'http://localhost:5001/api'
+$studentPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Development student password' -AsSecureString)).Password
 $login = Invoke-RestMethod -Method Post -Uri "$api/users/login" `
   -ContentType 'application/json' `
-  -Body (@{ username = 'student001'; password = 'Student123!' } | ConvertTo-Json)
+  -Body (@{ username = 'student001'; password = $studentPassword } | ConvertTo-Json)
 $token = $login.token
 try {
   Invoke-RestMethod -Uri "$api/users/admin/users" `

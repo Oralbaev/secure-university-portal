@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 const mongoose = require('mongoose')
 const config = require('../config')
 const { Users } = require('../models')
@@ -6,6 +5,31 @@ const {
   hashPassword,
   generateTemporaryPassword
 } = require('../helpers/utils/password')
+
+async function getUserFieldsToSet(user) {
+  const set = {}
+
+  // The old records only had a phone number; use it as the username seed.
+  if (!user.username && user.phoneNumber) {
+    set.username = String(user.phoneNumber).trim().toLowerCase()
+  }
+
+  if (!user.passwordHash) {
+    set.passwordHash = await hashPassword(generateTemporaryPassword(20))
+    set.mustChangePassword = true
+  }
+
+  if (!user.status) {
+    set.status = 'active'
+  }
+
+  // The old role enum only knew 'user'.
+  if (!['admin', 'teacher', 'staff', 'student'].includes(user.role)) {
+    set.role = 'student'
+  }
+
+  return set
+}
 
 /**
  * Migrates users created by the old phone + SMS-OTP scheme to the new
@@ -23,27 +47,8 @@ async function migrateUsers() {
   let migrated = 0
 
   for (const user of users) {
-    const set = {}
+    const set = await getUserFieldsToSet(user)
     const unset = {}
-
-    // The old records only had a phone number; use it as the username seed.
-    if (!user.username && user.phoneNumber) {
-      set.username = String(user.phoneNumber).trim().toLowerCase()
-    }
-
-    if (!user.passwordHash) {
-      set.passwordHash = await hashPassword(generateTemporaryPassword(20))
-      set.mustChangePassword = true
-    }
-
-    if (!user.status) {
-      set.status = 'active'
-    }
-
-    // The old role enum only knew 'user'.
-    if (!['admin', 'teacher', 'staff', 'student'].includes(user.role)) {
-      set.role = 'student'
-    }
 
     for (const field of [
       'smsCode',

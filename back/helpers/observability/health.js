@@ -31,7 +31,8 @@ router.get('/readyz', async (req, res) => {
       READY_TIMEOUT_MS
     )
     res.status(200).json({ status: 'ok' })
-  } catch (err) {
+  } catch {
+    // Readiness failures are exposed only as a 503; details stay server-side.
     res.status(503).json({ status: 'unavailable' })
   }
 })

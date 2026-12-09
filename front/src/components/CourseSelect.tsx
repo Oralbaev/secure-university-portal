@@ -12,13 +12,12 @@ const CourseSelect: FC<{
 
   return (
     <Select
-      showSearch
+      showSearch={{ optionFilterProp: "label" }}
       style={{ minWidth: 300 }}
       placeholder="Choose a course"
       loading={isLoading}
       value={value}
       onChange={onChange}
-      optionFilterProp="label"
       options={(data ?? []).map((course) => ({
         value: course.id,
         label: `${course.code} — ${course.title}`,

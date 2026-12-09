@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Fills a local development database with a complete, synthetic demo data
  * set: an admin, staff, teachers and students; courses; enrollments; a weekly
@@ -177,17 +176,17 @@ const TEACHER_NOTES = [
   ['Lab moved', 'This week the lab will take place in Lab-2 instead of the usual room.']
 ]
 
-const SEASONS = ['spring', 'summer', 'fall']
-
 /** Current and previous semester in the "2026-fall" format. */
 const semesters = () => {
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
-  const season = month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'fall'
+  let season = 'fall'
+  if (month <= 5) season = 'spring'
+  else if (month <= 8) season = 'summer'
   const current = `${year}-${season}`
   const previous =
-    season === 'spring' ? `${year - 1}-fall` : `${year}-${SEASONS[0]}`
+    season === 'spring' ? `${year - 1}-fall` : `${year}-spring`
   return { current, previous }
 }
 

@@ -24,7 +24,9 @@ const SEMESTER = /^\d{4}-(spring|summer|fall|winter)$/
 const currentSemester = () => {
   const now = new Date()
   const month = now.getMonth() + 1
-  const season = month <= 5 ? "spring" : month <= 8 ? "summer" : "fall"
+  let season = "fall"
+  if (month <= 5) season = "spring"
+  else if (month <= 8) season = "summer"
   return `${now.getFullYear()}-${season}`
 }
 
@@ -93,20 +95,22 @@ const ManageEnrollments: FC = () => {
 
       <Space wrap style={{ marginBottom: 16 }}>
         <CourseSelect value={courseId} onChange={setCourseId} />
-        <Input
-          addonBefore="Semester"
-          value={semester}
-          onChange={(event) => setSemester(event.target.value)}
-          status={semesterValid ? undefined : "error"}
-          placeholder="2026-fall"
-          style={{ width: 230 }}
-        />
+        <Space.Compact style={{ width: 230 }}>
+          <Space.Addon>Semester</Space.Addon>
+          <Input
+            aria-label="Semester"
+            value={semester}
+            onChange={(event) => setSemester(event.target.value)}
+            status={semesterValid ? undefined : "error"}
+            placeholder="2026-fall"
+          />
+        </Space.Compact>
       </Space>
       {!semesterValid && (
         <Alert
           type="warning"
           showIcon
-          message="Semester must look like 2026-fall (spring, summer, fall or winter)."
+          title="Semester must look like 2026-fall (spring, summer, fall or winter)."
           style={{ marginBottom: 16 }}
         />
       )}
@@ -116,11 +120,9 @@ const ManageEnrollments: FC = () => {
           <Card title="Enroll a student" size="small" style={{ marginBottom: 16 }}>
             <Space wrap>
               <Select
-                showSearch
+                showSearch={{ filterOption: false, onSearch: setSearch }}
                 style={{ minWidth: 300 }}
                 placeholder="Search students by name or username"
-                filterOption={false}
-                onSearch={setSearch}
                 loading={students.isFetching}
                 value={studentId}
                 onChange={setStudentId}
@@ -143,7 +145,7 @@ const ManageEnrollments: FC = () => {
           </Card>
 
           {roster.error && (
-            <Alert type="error" showIcon message={errorText(roster.error)} />
+            <Alert type="error" showIcon title={errorText(roster.error)} />
           )}
           <Table<RosterStudent>
             rowKey="enrollmentId"

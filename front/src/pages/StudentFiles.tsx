@@ -87,12 +87,12 @@ const StudentFiles: FC = () => {
       </Typography.Title>
 
       <Card title="Upload a document" style={{ marginBottom: 16 }}>
-        <Space direction="vertical" style={{ width: "100%" }}>
+        <Space orientation="vertical" style={{ width: "100%" }}>
           <Upload
             accept={ACCEPT}
             maxCount={1}
             fileList={selected}
-            beforeUpload={(file) => {
+            beforeUpload={async (file) => {
               if (file.size > MAX_BYTES) {
                 void messageApi.error("Files must be 10 MB or smaller")
                 return Upload.LIST_IGNORE
@@ -124,7 +124,7 @@ const StudentFiles: FC = () => {
         </Space>
       </Card>
 
-      {error && <Alert type="error" showIcon message={errorText(error)} />}
+      {error && <Alert type="error" showIcon title={errorText(error)} />}
       <Table<StudentFile>
         rowKey="id"
         loading={isLoading}

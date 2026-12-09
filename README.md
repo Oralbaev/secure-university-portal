@@ -1,6 +1,34 @@
 # secure-university-portal
 
-Secure university management system with DevSecOps practices.
+UNINET is a university portal with role-based access and academic record views. Start with the [Developer Hub quick start](developer-hub/quick-start.md).
+
+## Local quick start
+
+Use Node.js 22.13+ (22.x) and a local MongoDB. From the repository root in PowerShell, configure the API and start it:
+
+```powershell
+Set-Location back
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Set MONGO_DB_URL, a unique local SECRET_KEY, and SEED_STUDENT_PASSWORD in back/.env.
+npm ci
+npm run seed:student
+npm run seed:academics
+npm run dev
+```
+
+From the root in a second terminal, run `cd front`, `npm ci`, and `npm run dev`. Open the URL printed by Vite and sign in with the synthetic development student.
+
+## Developer Hub
+
+The [VitePress source](developer-hub/) includes setup, architecture, review, secure coding, pipeline, and troubleshooting guides. From the repository root:
+
+```sh
+cd developer-hub
+npm ci
+npm run docs:dev
+```
+
+Open the local URL printed by VitePress. For a production build, run `npm run docs:build` followed by `npm run docs:preview` in the same directory. GitHub Pages setup is [pending](docs/DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
 
 The container stack terminates TLS at an OWASP ModSecurity CRS edge. Plain
 HTTP on port 80 redirects to HTTPS on port 443.
@@ -80,4 +108,5 @@ image.
 - `back/` — Express API and MongoDB models.
 - `front/` — React, TypeScript, and Vite web client.
 
-See the Developer Guide for local setup and the current verification status.
+- `developer-hub/` — VitePress developer site.
+- `.github/workflows/` — CI and Pages configuration.

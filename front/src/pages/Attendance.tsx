@@ -58,7 +58,7 @@ const MyAttendance: FC = () => {
       </div>
     )
   }
-  if (error) return <Alert type="error" showIcon message={errorText(error)} />
+  if (error) return <Alert type="error" showIcon title={errorText(error)} />
   if (!data?.length) return <Empty description="No attendance has been recorded yet." />
 
   return (
@@ -209,7 +209,7 @@ const MarkAttendance: FC<{ userId: string; isAdmin: boolean }> = ({ userId, isAd
       </Space>
 
       {loadError && (
-        <Alert type="error" showIcon message={errorText(loadError)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={errorText(loadError)} style={{ marginBottom: 16 }} />
       )}
 
       {courseId && (
@@ -218,7 +218,7 @@ const MarkAttendance: FC<{ userId: string; isAdmin: boolean }> = ({ userId, isAd
             <Alert
               type="info"
               showIcon
-              message="Attendance for this day was already recorded. Saving updates it."
+              title="Attendance for this day was already recorded. Saving updates it."
               style={{ marginBottom: 16 }}
             />
           )}
@@ -268,22 +268,25 @@ const MarkAttendance: FC<{ userId: string; isAdmin: boolean }> = ({ userId, isAd
 const Attendance: FC = () => {
   const user = getStoredUser()
 
+  let content = (
+    <Alert
+      type="info"
+      showIcon
+      title="Attendance is available to students, teachers and administrators."
+    />
+  )
+  if (user?.role === "student") {
+    content = <MyAttendance />
+  } else if (user && (user.role === "teacher" || user.role === "admin")) {
+    content = <MarkAttendance userId={user.id} isAdmin={user.role === "admin"} />
+  }
+
   return (
     <div>
       <Typography.Title level={3} style={{ marginTop: 0 }}>
         Attendance
       </Typography.Title>
-      {user?.role === "student" ? (
-        <MyAttendance />
-      ) : user && (user.role === "teacher" || user.role === "admin") ? (
-        <MarkAttendance userId={user.id} isAdmin={user.role === "admin"} />
-      ) : (
-        <Alert
-          type="info"
-          showIcon
-          message="Attendance is available to students, teachers and administrators."
-        />
-      )}
+      {content}
     </div>
   )
 }

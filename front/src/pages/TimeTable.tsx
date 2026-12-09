@@ -23,6 +23,7 @@ const TimeTable: FC = () => {
   })
 
   const slots = data ?? []
+  const showEmpty = slots.length === 0 && !error
 
   return (
     <div>
@@ -31,16 +32,18 @@ const TimeTable: FC = () => {
       </Typography.Title>
 
       {error && (
-        <Alert type="error" showIcon message={errorText(error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={errorText(error)} style={{ marginBottom: 16 }} />
       )}
 
-      {isLoading ? (
+      {isLoading && (
         <div style={{ textAlign: "center", padding: 40 }}>
           <Spin size="large" />
         </div>
-      ) : slots.length === 0 && !error ? (
+      )}
+      {!isLoading && showEmpty && (
         <Empty description="No classes are scheduled for your courses yet." />
-      ) : (
+      )}
+      {!isLoading && !showEmpty && (
         <Row gutter={[12, 12]} wrap>
           {DAYS.map((day, index) => {
             const daySlots = slots
