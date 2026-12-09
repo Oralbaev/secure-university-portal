@@ -21,7 +21,7 @@ x-hardening: &hardening
 
 services:
   mongo:
-    image: mongo:7
+    image: mongo:7.0.50-jammy@sha256:2d752144818d9e988b667df92092ec05666cc4008d0ec5b6a0ff92ab241aec2c
     restart: unless-stopped
     <<: *hardening
     # Official image user. The named volumes inherit 999:999 ownership.
