@@ -1,8 +1,8 @@
 # Architecture and Threat Model
 
-**Status:** checkpoint-2 working document
-**Scope:** current repository snapshot on branch `main`
-**Method:** asset and trust-boundary review with STRIDE-style threat identification
+**Status:** inherent numeric threat model complete; residual scoring pending
+**Scope:** current repository snapshot on branch `main`, assessed against the deployed target
+**Method:** asset and trust-boundary review with STRIDE-style threat identification, plus an inherent likelihood × impact register
 **Important limitation:** the backend now has APIs for enrollments, timetables, attendance, requests, inbox, student files, and an audit log. All dashboard pages use these APIs. No production deployment exists yet.
 
 ## 1. Project concept
@@ -87,15 +87,141 @@ Trust boundaries exist between the user's browser and API, the API and MongoDB, 
 | T10 | API traffic intercepted or modified in deployment (Tampering / Information disclosure) | High in production | CORS has an origin allowlist configurable through `CORS_ORIGIN`. The API sends `nosniff`, `X-Frame-Options: DENY`, a deny-all CSP, `Cache-Control: no-store`, and HSTS in production, and it hides `X-Powered-By`. | CORS is not transport encryption. No HTTPS termination or deployment configuration is in this repository. Require HTTPS at the deployment edge. |
 | T11 | Dependency compromise or known vulnerable package (Tampering / Elevation of privilege) | Medium | Dependencies are pinned through committed npm lockfiles. | The first remote audit found fixable frontend dependency advisories; the frontend lockfile has been refreshed and the latest local audit reports zero vulnerabilities. On PR head `d9d5e17`, the push audit passed but the pull_request frontend audit failed; inspect/rerun that job before claiming the remote gate is clean. Dependabot checks weekly and waits seven days before proposing new package versions. |
 
+> **Reading the two ratings:** the `Risk` column above is the earlier
+> checkpoint's qualitative assessment (High/Medium). It is **not** the
+> inherent likelihood × impact score. The authoritative numeric register is in
+> section 6; use it for any numeric comparison or heat map. The qualitative
+> descriptions and T1–T11 mapping remain here for continuity.
+
 ### SAST finding triage
 
 - Route and model modules are loaded through explicit `require` paths. Runtime filesystem entries can no longer select backend code.
 - The API currently authenticates requests with an explicit `Authorization: Bearer` JWT and does not use browser cookies. Cross-site requests do not automatically attach this token, so cookie-based CSRF middleware is not applicable to the current flow. If authentication moves to cookies, add CSRF protection and cookie `SameSite`/`Secure` settings before release.
 - Dependabot uses a seven-day cooldown to reduce exposure to newly published or unstable package versions.
 
-Risk ratings are initial qualitative priorities for this project and should be revisited after implementation and review.
+The qualitative `Risk` values above are initial priorities for this project and should be revisited after implementation and review. They are separate from the numeric inherent scores in section 6.
 
-## 6. Security requirements derived from the model
+## 6. Numeric threat model — inherent pass
+
+This section scores the identified threats with an **inherent** likelihood ×
+impact model. Residual scoring and the residual heat map are intentionally not
+produced yet; they are deferred until incident management and response controls
+are in place.
+
+### 6.1 Scoring method and assumptions
+
+**Likelihood (1–5)** — how plausible the threat path is for the deployed target
+before counting the controls listed later:
+
+| Score | Label | Meaning |
+|---|---|---|
+| 1 | Rare | Needs highly privileged access or multiple compounding failures. |
+| 2 | Unlikely | Plausible, but needs a specific precondition or motivated insider. |
+| 3 | Possible | Could occur during normal operation or with commodity tooling. |
+| 4 | Likely | Common attack pattern or likely misconfiguration for a small prototype. |
+| 5 | Almost certain | Already reachable or exposed by design, or observed in testing. |
+
+**Impact (1–5)** — the consequence of the specific threat path, not necessarily
+the maximum impact of the asset it touches:
+
+| Score | Label | Meaning |
+|---|---|---|
+| 1 | Negligible | No sensitive data and no meaningful service effect. |
+| 2 | Minor | Limited non-sensitive data or short local disruption. |
+| 3 | Moderate | Limited sensitive-record exposure or partial service degradation. |
+| 4 | Major | Significant student/credential exposure or sustained outage. |
+| 5 | Severe | Full credential/secret compromise, mass records, or host compromise. |
+
+**Score** = likelihood × impact. **Bands:** Low 1–4, Medium 5–9, High 10–15,
+Critical 16–25.
+
+Assumptions:
+
+- **Production target, not the local demo.** Scores describe the system as it is
+  meant to be deployed. The local self-signed demo is not the subject.
+- **Inherent means gross.** Scores assume application and host controls are
+  absent or have failed. The controls column is recorded for traceability only
+  and does not reduce the inherent score.
+- **Impact is per-threat.** It reflects the consequence of that path. For
+  example, T9 (denial of service) uses impact 3 for an availability disruption
+  even though the host/container runtime asset is rated 5 overall.
+- **No residual scores.** Every row ends with `TBD — residual scoring pending`.
+
+### 6.2 Per-asset impact
+
+| Asset | Inherent impact | Rationale |
+|---|---|---|
+| Credentials and password hashes | 5 | Offline cracking or password reuse enables account takeover; an administrator account reaches all data and admin actions. |
+| JWT signing secret | 5 | Allows forging arbitrary identities and roles, which is a total authentication bypass. |
+| JWT access tokens | 5 | A replayed bearer token gives the holder the user's session and role until expiry or revocation. |
+| Student academic records | 4 | Confidential grades and student data; disclosure or tampering causes privacy, fairness and regulatory harm, but not full system compromise. |
+| Uploaded files | 4 | Student documents may contain personal data; disclosure or tampering affects confidentiality and integrity. |
+| Audit logs | 4 | Loss of integrity undermines repudiation and forensics; entries can contain identifying metadata. |
+| Monitoring data | 3 | Metrics and logs leak topology, routes and failure patterns; useful for reconnaissance but rarely direct records or secrets. |
+| Host/container runtime | 5 | Host control gives access to every container, volume, secret and record at once. |
+
+Supporting assets are temporary administrator/student passwords (4), S3
+credentials (4) and operational error details (2).
+
+### 6.3 Inherent risk register
+
+Controls are listed as **existing** (already in the repository) and **planned**
+(later work). They are context for the eventual residual pass and do not lower
+the inherent score.
+
+| ID | STRIDE | Primary asset | L | I | Score | Band | Rationale | Existing and planned controls | Residual |
+|---|---|---|---|---|---|---|---|---|---|
+| T1 | Spoofing | Credentials and password hashes | 4 | 5 | 20 | Critical | Password-only login is exposed to the internet; reuse, phishing and credential stuffing make compromise likely, and a cracked hash or taken account grants that user's data and actions. | Existing: salted scrypt hashes, generic invalid-credentials message, per-IP/username and per-IP rate limits, auth audit events. Planned: shared limiter store, MFA, lockout and failure alerting. | TBD — residual scoring pending |
+| T2 | Spoofing / Information disclosure | JWT access tokens | 3 | 4 | 12 | High | A stolen bearer token is replayable until expiry or a token-version bump, and browser storage exposes it to any successful script injection. | Existing: token expiry, token-version revocation on logout/password change, HTTPS at the edge, CSP and related headers. Planned: shorter-lived access tokens, HttpOnly cookie option, refresh rotation. | TBD — residual scoring pending |
+| T3 | Information disclosure / Elevation of privilege | Student academic records | 3 | 4 | 12 | High | A broken ownership check exposes another student's grades, and one logical error affects many records at once. | Existing: identity derived from the JWT, per-record ownership checks, teacher course scoping, negative authorization tests. Planned: apply the same checks to attendance, requests and files. | TBD — residual scoring pending |
+| T4 | Elevation of privilege | Academic records and accounts | 3 | 4 | 12 | High | Missing or bypassed role checks let a student or teacher modify grades or users, which is a high-integrity impact. | Existing: `requireAdmin` on administrator routes, read-only and course-scoped teacher grade endpoint, explicit role enum. Planned: audit administrator role/status and grade changes, least-privilege review. | TBD — residual scoring pending |
+| T5 | Information disclosure | Academic records and products | 3 | 3 | 9 | Medium | A public product listing or overly broad reads could expose private catalogue or academic data, but the scope is narrower than grades. | Existing: authenticated course listing, administrator-only product writes, grade role/ownership checks. Planned: confirm whether products are public and protect them if private. | TBD — residual scoring pending |
+| T6 | Tampering | Academic records | 3 | 3 | 9 | Medium | Unvalidated input could corrupt records or inject query operators, bounded by strict schemas and a limited set of write routes. | Existing: Zod validation on every route, ObjectId checks, only parsed values passed on, upload extension/magic-byte checks. Planned: keep adding boundary tests as routes change. | TBD — residual scoring pending |
+| T7 | Information disclosure | JWT signing secret | 4 | 5 | 20 | Critical | Secret material committed to source control/history or bundled into the frontend lets an attacker forge tokens for any role, so a leak is catastrophic. This is the **source-control and build-artifact** path. | Existing: `.env` ignored, only `.env.example` is committed, 32-byte production secret check, Gitleaks in CI, dev-only defaults marked. Planned: full history scan, rotation runbook, required secret-scanning gate. | TBD — residual scoring pending |
+| T8 | Information disclosure / Repudiation | Audit and monitoring data | 4 | 3 | 12 | High | Verbose logs, stack traces or Telegram error payloads can expose tokens, internals or record values, and metadata still aids reconnaissance. | Existing: structured pino logs with redaction, generic production errors, `AHZ` WAF audit parts, optional Telegram, admin-only audit API with field stripping. Planned: tamper-resistant export, routine log review. | TBD — residual scoring pending |
+| T9 | Denial of service | Host/container runtime (availability) | 4 | 3 | 12 | High | Unbounded request or payload volume can exhaust the API or host. Impact is 3 because it disrupts availability rather than exposing data, even though the host/container runtime asset itself is 5. | Existing: 100 KB JSON cap, 10 MB single upload, login/message/upload rate limits, per-service CPU/memory/pid limits. Planned: read-endpoint rate limits and a shared limiter store. | TBD — residual scoring pending |
+| T10 | Tampering / Information disclosure | JWT access tokens and credentials | 4 | 4 | 16 | Critical | Without enforced transport security, credentials and bearer tokens cross the network in clear text and can be intercepted or altered. | Existing: HTTPS termination at the WAF, HTTP-to-HTTPS redirect, HSTS on non-local hosts, CORS allowlist, `nosniff`/`X-Frame-Options`/CSP. Planned: production certificate and a reviewed TLS policy. | TBD — residual scoring pending |
+| T11 | Tampering / Elevation of privilege | Host/container runtime | 3 | 4 | 12 | High | A vulnerable or malicious dependency runs with API privileges and can read secrets or reach the database. | Existing: pinned lockfiles, Dependabot with a seven-day cooldown, `npm audit`, Semgrep. Planned: Trivy image scanning, SBOM and provenance. | TBD — residual scoring pending |
+| T12 | Elevation of privilege / Tampering | Host/container runtime | 2 | 5 | 10 | High | A kernel or runtime flaw, or a misconfigured container, can break isolation and yield host control, exposing every asset at once. | Existing: non-root users, `cap_drop: ALL`, `no-new-privileges`, read-only root filesystems, default seccomp, internal networks, documented cAdvisor exception. Planned: runtime detection and tighter seccomp profiles. | TBD — residual scoring pending |
+| T13 | Tampering | Host/container runtime | 3 | 4 | 12 | High | A compromised base image or npm package executes inside the API or edge and can read secrets or pivot to the database. | Existing: pinned image tags (socket proxy by digest), lockfiles, Dependabot, minimal multi-stage images. Planned: Trivy/hadolint gates, digest pinning for all images, SBOM. | TBD — residual scoring pending |
+| T14 | Elevation of privilege | Host/container runtime | 2 | 5 | 10 | High | A writable Docker socket is host-root-equivalent, and even read-only inspection can reveal container environment variables. | Existing: read-only socket mounted only in `docker-socket-proxy`, `GET`/`HEAD` only, no exec/secrets/volumes/images, internal `monitoring-docker` network, non-root. Planned: rotate secrets if monitoring is compromised and avoid socket access where possible. | TBD — residual scoring pending |
+| T15 | Tampering / Information disclosure | Academic records | 3 | 4 | 12 | High | Encoding tricks, path normalisation or narrow CRS exclusions can let an attack reach the API and expose application-level authorization or validation gaps. | Existing: only the WAF publishes ports, CRS paranoia level 1 with anomaly scoring, targeted `ctl` exclusions, web/API internal-only. Planned: tune from DAST/fuzzing evidence and add WAF regression tests. | TBD — residual scoring pending |
+| T16 | Information disclosure | Monitoring data | 3 | 3 | 9 | Medium | Metrics and logs reveal routes, error patterns, auth failures and topology; redaction failures could add tokens or secrets, but direct record exposure is limited. | Existing: loopback-only UIs, no public monitoring ports, pino redaction, `AHZ` audit parts, retention caps. Planned: access-control review and alerting. | TBD — residual scoring pending |
+| T17 | Tampering / Repudiation | Audit logs | 3 | 3 | 9 | Medium | Attacker-controlled fields can forge or corrupt JSON log entries, weakening audit integrity and Loki queries without directly exposing records. | Existing: structured pino JSON logging, JSON-file log driver, audit field stripping. Planned: canonical field allowlist and log-injection tests. | TBD — residual scoring pending |
+| T18 | Elevation of privilege / Information disclosure | Monitoring data and JWT | 3 | 4 | 12 | High | Default Grafana credentials or a compromised monitoring container expose operational data and can pivot toward application secrets. | Existing: loopback binding, admin password from the environment, anonymous access and sign-up disabled, read-only monitoring containers, `GET`-only socket proxy. Planned: unique production password, alerting and least privilege. | TBD — residual scoring pending |
+| T19 | Information disclosure / Tampering | Credentials and JWT | 3 | 4 | 12 | High | Self-signed, weak or wrongly scoped TLS at the edge permits interception of credentials and bearer tokens. | Existing: TLS termination at the WAF, HTTP-to-HTTPS redirect, HSTS on non-local hosts, documented real-certificate path. Planned: managed certificate and a TLS/cipher review. | TBD — residual scoring pending |
+| T20 | Information disclosure | JWT signing secret | 4 | 5 | 20 | Critical | Runtime secret handling is weak: compose defaults, environment variables and inspection or socket paths can reveal the JWT key and administrator passwords, enabling token forgery. This is the **runtime configuration/environment** path, distinct from the T7 source-control leak. | Existing: secrets supplied through the environment, weak defaults marked dev-only, `.env` excluded, Grafana password from the environment. Planned: secret manager, rotation, removal of long-lived defaults, restricted `docker inspect`. | TBD — residual scoring pending |
+
+### 6.4 Inherent heat map
+
+Cells contain threat IDs at each likelihood × impact position. Multiple IDs are
+comma-separated. The bands match section 6.1: 1–4 Low, 5–9 Medium, 10–15 High,
+16–25 Critical.
+
+| Impact ↓ / Likelihood → | 1 Rare | 2 Unlikely | 3 Possible | 4 Likely | 5 Almost certain |
+|---|---|---|---|---|---|
+| **5 Severe** | — | T12, T14 | — | T1, T7, T20 | — |
+| **4 Major** | — | — | T2, T3, T4, T11, T13, T15, T18, T19 | T10 | — |
+| **3 Moderate** | — | — | T5, T6, T16, T17 | T8, T9 | — |
+| **2 Minor** | — | — | — | — | — |
+| **1 Negligible** | — | — | — | — | — |
+
+### 6.5 Inherent summary (residual scoring pending)
+
+- **Total threats scored:** 20 (T1–T20), with T1–T11 preserving the original IDs
+  and STRIDE categories.
+- **Band distribution:** 4 Critical (T1, T7, T10, T20), 12 High (T2, T3, T4, T8,
+  T9, T11, T12, T13, T14, T15, T18, T19), 4 Medium (T5, T6, T16, T17), 0 Low.
+- **Highest inherent exposure:** credential compromise (T1), signing-secret
+  exposure through source control (T7) and runtime handling (T20), and transport
+  interception (T10).
+- **Deferred:** residual likelihood, residual impact, residual score/band and the
+  residual heat map. They will be produced only after incident management and
+  response controls exist, so detection and recovery can be scored. Until then
+  every register row reads `TBD — residual scoring pending`, and this document
+  does not claim the threat model is complete.
+
+## 7. Security requirements derived from the model
 
 1. Authentication must be enforced by the API for every private resource.
 2. Authorization must be enforced on the server for both role and record ownership. A client-supplied student ID must not grant access to that student's data.
@@ -106,7 +232,7 @@ Risk ratings are initial qualitative priorities for this project and should be r
 7. Authentication and administrator actions should be auditable without recording passwords, tokens, or sensitive academic values.
 8. Academic records now have backend models/routes, per-record authorization, and allowed/denied tests. Apply the same pattern to attendance, requests, and files before those records are added.
 
-## 7. Known scope gaps
+## 8. Known scope gaps
 
 - The backend defines Student, Teacher, Admin, Staff, and User roles. Teachers read grades and rosters and mark attendance only for their assigned courses; teacher grade submission is not implemented. Staff manage enrollments, timetables, and student requests but cannot change grades.
 - Courses, grades, enrollments, timetables, attendance, requests, inbox, student files, and the audit log have backend APIs with server-side role and record-ownership checks. Integration tests cover allowed and denied access against a real MongoDB.
