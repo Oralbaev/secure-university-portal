@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict')
+const crypto = require('node:crypto')
 const { once } = require('node:events')
 const { after, before, test } = require('node:test')
 
 process.env.NODE_ENV = 'test'
+// CI has no application .env; passport-jwt requires a signing key at load time.
+process.env.SECRET_KEY = crypto.randomBytes(32).toString('hex')
 
 const app = require('../app')
 

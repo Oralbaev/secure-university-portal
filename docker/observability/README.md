@@ -141,9 +141,9 @@ docker compose up -d --wait grafana
 curl -s http://127.0.0.1:9090/api/v1/targets | jq -r \
   '.data.activeTargets[] | "\(.labels.job) \(.health)"'
 
-# Grafana datasources and dashboards
-curl -s -u admin:change-me-local http://127.0.0.1:3000/api/datasources | jq
-curl -s -u admin:change-me-local \
+# Grafana datasources and dashboards (curl prompts for the admin password)
+curl -s -u admin http://127.0.0.1:3000/api/datasources | jq
+curl -s -u admin \
   'http://127.0.0.1:3000/api/search?query=UNINET' | jq
 
 # A request through the edge should appear in Loki within seconds
