@@ -84,17 +84,29 @@ Set the workflow variables `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_DEPLOY_SERV
 
 ## Prepare the host contract
 
-From a trusted administrator checkout on the VM, install the fixed wrapper and validator. Use the teammate stack in `compose.yaml` and `docker/` as the deployment baseline. The approved VM Compose at `/opt/uninet/compose.yml` still needs immutable image inputs, Vault wiring and an approved HTTPS endpoint. Keep these settings separate from the existing local stack.
+From a trusted administrator checkout of the approved release on the VM, stage the production files and replace the installed wrapper and validator together. The wrapper and host verifier load `compose.yaml`, `docker-compose.vault.yml`, `compose.production.yaml` and `compose.delivery.yaml` in that order under the existing project name `uninet`. The release keeps the registry component names `backend` and `frontend`, mapped to Compose services `api` and `web`. The only published production port is WAF TCP 443 on loopback.
 
 ```sh
 sudo install -D -m 0750 scripts/deploy.sh /usr/local/sbin/uninet-deploy
 sudo install -D -m 0644 scripts/gcp/deployment.py /usr/local/lib/uninet/deployment.py
-sudo install -m 0644 docker-compose.vault.yml /opt/uninet/docker-compose.vault.yml
-sudo install -d -m 0750 /opt/uninet/infrastructure/vault
-sudo install -m 0644 infrastructure/vault/{vault.hcl,agent.hcl,backend.ctmpl,backend-policy.hcl,setup.cjs,tls.sh,Dockerfile.ops,Dockerfile.ops.dockerignore} /opt/uninet/infrastructure/vault/
+sudo install -m 0644 scripts/gcp/{cloud.py,verify-security.py} /usr/local/lib/uninet/
+sudo install -d -m 0750 /opt/uninet/state
+sudo install -m 0644 compose.yaml docker-compose.vault.yml compose.production.yaml compose.delivery.yaml /opt/uninet/
+git archive HEAD docker infrastructure/vault | sudo tar --no-same-owner -xf - -C /opt/uninet
+sudo /usr/local/sbin/uninet-deploy --plan
 ```
 
-Create root-owned, mode `0640` `/etc/uninet/deployment.json` with `repository` (owner/name in lowercase), `hostname` (approved certificate hostname), and `health_path` (a local 2xx readiness endpoint). The approved Compose file must interpolate `BACKEND_IMAGE` and `FRONTEND_IMAGE`, expose only proxy TCP 443 on loopback and retain named MongoDB and Vault volumes. Keep backend Vault files read-only on the Agent shared tmpfs. Stage the approved immutable MongoDB, Vault and proxy images before rollout. Configure private GHCR pull access via an authorized read credential in the root Docker credential store. Grant the deployment identity neither Docker group membership nor an unrestricted sudo command.
+Verify the root-owned, mode `0640` file `/etc/uninet/deployment.json`. Set `repository` to the exact lowercase owner/name, `hostname` to the hostname in the approved TLS certificate, and `health_path` to `/healthz`. The verifier separately checks API readiness. Preserve existing receipts and volume mappings. For older seeded WAF config volumes, review the [volume migration](https://github.com/Oralbaev/secure-university-portal/blob/main/docker/waf/README.md#runtime-layout) before changing the staged configuration.
+
+Check that `/var/run/docker.sock` and `/run/containerd/containerd.sock` are Unix sockets. The wrapper reads the Docker socket's non-root group from its owner metadata. Retain the existing daemon group and do not loosen socket permissions. Configure private GHCR pull access in root's Docker credential store via the approved read credential. Keep the deployment identity outside the Docker group.
+
+Stage the pinned infrastructure images while leaving the application release images to the wrapper:
+
+```sh
+sudo env COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file /dev/null -p uninet \
+  -f /opt/uninet/compose.yaml -f /opt/uninet/docker-compose.vault.yml -f /opt/uninet/compose.production.yaml \
+  pull mongo waf vault vault-agent prometheus alertmanager grafana loki alloy cadvisor node-exporter docker-socket-proxy
+```
 
 Find the service account's OS Login POSIX username using its approved OS Login profile. Add this rule with `sudo visudo -f /etc/sudoers.d/uninet-deploy`, replacing the placeholder. Run `sudo visudo -c` to validate it.
 
@@ -104,6 +116,12 @@ Find the service account's OS Login POSIX username using its approved OS Login p
 
 Use Node 22 from the approved operator environment. From /opt/uninet, prepare Vault TLS, initialize once and provision the AppRole through the operator steps in [Secrets Management](./secrets-management.md). Use the same Compose project name, `uninet`, for bootstrap and deployment. Keep initialization material with approved operators and manually unseal after restarts. Use the approved secret store for production credentials.
 
+Before enabling deployment, run the **Production contract** workflow on an isolated Ubuntu runner, review the [infrastructure findings](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/security/INFRASTRUCTURE_REVIEW.md), and validate the staged contract against the verified release artifact as an administrator. The check makes no registry pull and starts no services.
+
+```sh
+sudo /usr/local/sbin/uninet-deploy --check < /path/to/verified/release.json
+```
+
 ## Deploy, verify and roll back
 
 After approval, enable deployment and dispatch **Deploy verified release to GCP** on main with a successful [Container delivery](./pipeline.md) run ID for the same SHA. The service account uses GitHub OIDC and must pass the environment approval. The VM wrapper pulls only the approved app digests and verifies certificate hostname, HTTP 2xx and running image IDs before promoting its receipt.
@@ -111,7 +129,7 @@ After approval, enable deployment and dispatch **Deploy verified release to GCP*
 ```sh
 python3 scripts/gcp/verify-security.py local
 # On a configured and deployed host, with authorization:
-sudo python3 scripts/gcp/verify-security.py host
+sudo python3 /usr/local/lib/uninet/verify-security.py host
 # Explicit rollback by an administrator:
 sudo /usr/local/sbin/uninet-deploy --rollback
 ```

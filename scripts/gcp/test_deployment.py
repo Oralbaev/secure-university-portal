@@ -1,11 +1,13 @@
 import copy
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import unittest
 
 from cloud import validate
-from deployment import compose_controls, release
+from deployment import COMPOSE_FILES, PERSISTENT_MOUNTS, check_volume_identity, compose_controls, release
 
 REPO = "example/portal"
 COMMIT = "a" * 40
@@ -20,24 +22,15 @@ def candidate():
     }}
 
 
-def compose_fixture():
-    volumes = {key: {"name": "uninet_" + key} for key in ("mongo-data", "vault-data", "rendered")}
-    volumes["rendered"]["driver_opts"] = {"type": "tmpfs"}
-    mount = lambda source, target, read_only=False: {"type": "volume", "source": source,
-                                                      "target": target, "read_only": read_only}
-    app = {"user": "1000:1000", "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"]}
-    return {"volumes": volumes, "networks": {"edge": {}, "db": {"internal": True}, "vault": {"internal": True}},
-            "services": {
-                "proxy": dict(app, networks={"edge": {}}, ports=[
-                    {"published": "443", "target": 8443, "host_ip": "127.0.0.1", "protocol": "tcp"}]),
-                "frontend": dict(app, networks={"edge": {}}, image=candidate()["images"]["frontend"]["reference"]),
-                "backend": dict(app, networks={"edge": {}, "db": {}}, environment={"SECRETS_PROVIDER": "vault"},
-                                image=candidate()["images"]["backend"]["reference"],
-                                volumes=[mount("rendered", "/run/vault", True)]),
-                "mongo": {"networks": {"db": {}}, "volumes": [mount("mongo-data", "/data/db")]},
-                "vault": {"networks": {"vault": {}}, "volumes": [mount("vault-data", "/vault/data")]},
-                "vault-agent": {"networks": {"vault": {}}, "volumes": [mount("rendered", "/run/vault")]},
-            }}
+def render_contract():
+    root = Path(__file__).resolve().parents[2]
+    env = {key: value for key, value in os.environ.items() if not key.startswith("COMPOSE_")}
+    env.update(COMPOSE_DISABLE_ENV_FILE="1", DOCKER_GID="984", SERVER_NAME="example.test")
+    for name, item in candidate()["images"].items():
+        env[name.upper() + "_IMAGE"] = item["reference"]
+    command = ["docker", "compose", "-p", "uninet", *(arg for file in COMPOSE_FILES for arg in ("-f", file)),
+               "config", "--no-env-resolution", "--format", "json"]
+    return json.loads(subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, check=True).stdout)
 
 
 class DeploymentTests(unittest.TestCase):
@@ -53,25 +46,52 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release(data, REPO)
 
+    @unittest.skipUnless(os.environ.get("UNINET_TEST_COMPOSE"), "Set UNINET_TEST_COMPOSE=1 to render Compose locally.")
     def test_compose_requires_authorized_images_private_networks_and_named_volumes(self):
-        config = compose_fixture()
+        config = render_contract()
         results, volumes = compose_controls(config, candidate()["images"])
         self.assertTrue(all(results.values()), results)
-        self.assertEqual(volumes, {"mongo": "uninet_mongo-data", "vault": "uninet_vault-data"})
+        self.assertEqual(volumes["mongo"], "uninet_mongo-data")
+        self.assertEqual(volumes["vault"], "uninet_vault-data")
+        self.assertEqual(volumes["uploads"], "uninet_uploads")
         cases = [
-            ("proxy", "ports", [{"host_ip": "0.0.0.0", "published": 443}], "HTTPS proxy is the only published port"),
+            ("waf", "ports", [{"host_ip": "0.0.0.0", "published": 443, "target": 8443}], "HTTPS WAF is the only published port"),
+            ("grafana", "ports", [{"host_ip": "127.0.0.1", "published": 3000}], "HTTPS WAF is the only published port"),
             ("mongo", "networks", {"edge": {}}, "Internal-only database and Vault"),
-            ("frontend", "user", "0:0", "Non-root application containers"),
-            ("backend", "privileged", True, "Container privilege restrictions"),
-            ("backend", "image", "example/backend:latest", "Verified Compose image references"),
-            ("vault", "volumes", [], "Named persistent MongoDB and Raft volumes"),
-            ("backend", "environment", {"SECRETS_PROVIDER": "vault", "SECRET_KEY": "synthetic"}, "Vault runtime secret file delivery"),
+            ("mongo", "command", ["mongod", "--noauth"], "Authenticated MongoDB"),
+            ("web", "user", "0:0", "Non-root application containers"),
+            ("api", "privileged", True, "Container privilege restrictions"),
+            ("api", "image", "example/backend:latest", "Verified Compose image references"),
+            ("api", "build", {"context": "."}, "Container privilege restrictions"),
+            ("api", "pid", "host", "Container privilege restrictions"),
+            ("api", "volumes", [{"type": "bind", "source": "/var/run/docker.sock",
+                                 "target": "/var/run/docker.sock", "read_only": True}], "Container privilege restrictions"),
+            ("api", "volumes", [{"type": "bind", "source": "/var/run",
+                                 "target": "/host-run", "read_only": True}], "Container privilege restrictions"),
+            ("cadvisor", "volumes", [], "Container privilege restrictions"),
+            ("docker-socket-proxy", "group_add", ["0"], "Container privilege restrictions"),
+            ("docker-socket-proxy", "environment", {"POST": "1"}, "Restricted Docker socket proxy"),
+            ("vault", "volumes", [], "Named persistent volumes"),
+            ("waf", "volumes", [], "Read-only WAF TLS files"),
+            ("api", "environment", {**config["services"]["api"]["environment"], "SECRET_KEY": "synthetic"},
+             "Vault runtime secret file delivery"),
         ]
         for name, field, value, control in cases:
             with self.subTest(control=control):
                 changed = copy.deepcopy(config)
                 changed["services"][name][field] = value
                 self.assertFalse(compose_controls(changed, candidate()["images"])[0][control])
+
+    def test_volume_identity_refuses_mutations_and_supports_legacy_receipts(self):
+        volumes = {key: "uninet_" + key for key in PERSISTENT_MOUNTS}
+        legacy = {key: volumes[key] for key in ("mongo", "vault")}
+        check_volume_identity(legacy, volumes)
+        check_volume_identity(volumes, volumes)
+        for changed in (dict(volumes, uploads="new-uploads"), dict(volumes, vault="new-vault")):
+            with self.assertRaisesRegex(ValueError, "Persistent volume identities changed"):
+                check_volume_identity(volumes, changed)
+        with self.assertRaises(ValueError):
+            check_volume_identity({"vault": volumes["vault"]}, volumes)
 
     def test_firewall_rejects_broad_ingress_and_unrelated_resources(self):
         vm = "uninet-portal"

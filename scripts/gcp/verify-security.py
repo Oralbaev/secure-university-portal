@@ -4,10 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 
 from cloud import validate, vm_checks
-from deployment import APP, compose_controls, non_root, release, restricted, settings
+from deployment import (APP, APP_SERVICES, COMPOSE_FILES, PERSISTENT_MOUNTS, check_volume_identity,
+                        compose_controls, non_root, release, restricted, settings)
 
 ROOT = Path("/opt/uninet")
 CHECKS = (
@@ -16,6 +18,7 @@ CHECKS = (
     "Docker log rotation configuration", "Non-root application containers", "Container privilege restrictions",
     "Network segmentation", "Internal-only database and Vault", "Vault health",
     "Valid HTTPS", "Application health", "Deployed image identity",
+    "Production Compose security contract", "Persistent deployment volume identity",
 )
 
 
@@ -79,16 +82,26 @@ def host_report(results):
     if not (receipt.is_file() and site_path.is_file()):
         return
     site = settings(json.loads(site_path.read_text()))
-    manifest = release(json.loads(receipt.read_text()), site["repository"])
-    env = {**os.environ, "COMPOSE_DISABLE_ENV_FILE": "1",
+    recorded = json.loads(receipt.read_text())
+    manifest = release(recorded, site["repository"])
+    docker_socket = Path("/var/run/docker.sock").stat()
+    if not stat.S_ISSOCK(docker_socket.st_mode) or docker_socket.st_gid == 0:
+        return
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("COMPOSE_", "DOCKER_")) and key != "UNINET_SECRET_DIR"}
+    env.update({"COMPOSE_DISABLE_ENV_FILE": "1", "SERVER_NAME": site["hostname"],
+           "CORS_ORIGIN": "https://" + site["hostname"], "DOCKER_GID": str(docker_socket.st_gid),
            **{name.upper() + "_IMAGE": item["reference"] for name, item in manifest["images"].items()}}
+    )
     compose = ["docker", "compose", "--project-name", "uninet", "--project-directory", str(ROOT),
-               "--env-file", "/dev/null", "-f", str(ROOT / "compose.yml"), "-f", str(ROOT / "docker-compose.vault.yml")]
+               "--env-file", "/dev/null",
+               *(arg for file in COMPOSE_FILES for arg in ("-f", str(ROOT / file)))]
     model = command([*compose, "config", "--no-env-resolution", "--format", "json"], env)
     if model is None:
         return
     config = json.loads(model)
-    checks, _ = compose_controls(config, manifest["images"])
+    checks, volumes = compose_controls(config, manifest["images"])
+    results.record(CHECKS[15], all(checks.values()))
     names = tuple(config["services"])
     runtime = {}
     for name in names:
@@ -98,7 +111,7 @@ def host_report(results):
         pattern = ('{"user":{{json .Config.User}},"privileged":{{json .HostConfig.Privileged}},'
                    '"cap_add":{{json .HostConfig.CapAdd}},"cap_drop":{{json .HostConfig.CapDrop}},'
                    '"security_opt":{{json .HostConfig.SecurityOpt}},"networks":{{json .NetworkSettings.Networks}},'
-                   '"ports":{{json .HostConfig.PortBindings}},"image":{{json .Image}},'
+                   '"ports":{{json .HostConfig.PortBindings}},"mounts":{{json .Mounts}},"image":{{json .Image}},'
                    '"reference":{{json .Config.Image}},"running":{{json .State.Running}}}')
         details = command(["docker", "inspect", "--format", pattern, ident])
         if details:
@@ -113,14 +126,22 @@ def host_report(results):
         matching = all(set(runtime[name]["networks"]) ==
                        {config["networks"][key]["name"] for key in config["services"][name].get("networks", {})}
                        for name in names)
-        private_keys = {key for name in ("mongo", "vault") for key in config["services"][name].get("networks", {})}
+        private_keys = {"data", "vault", "monitoring-docker"}
         private = all(command(["docker", "network", "inspect", "--format", "{{.Internal}}",
                                config["networks"][key]["name"]]) == "true" for key in private_keys)
-        ports = [(name, entry["HostIp"], entry["HostPort"]) for name, svc in runtime.items()
-                 for bindings in (svc["ports"] or {}).values() for entry in (bindings or [])]
-        results.record(CHECKS[9], checks[CHECKS[9]] and matching and ports == [("proxy", "127.0.0.1", "443")])
+        ports = [(name, target, entry["HostIp"], entry["HostPort"]) for name, svc in runtime.items()
+                 for target, bindings in (svc["ports"] or {}).items() for entry in (bindings or [])]
+        results.record(CHECKS[9], checks[CHECKS[9]] and matching and ports == [("waf", "8443/tcp", "127.0.0.1", "443")])
         results.record(CHECKS[10], checks[CHECKS[10]] and matching and private and
                        not runtime["mongo"]["ports"] and not runtime["vault"]["ports"])
+        try:
+            check_volume_identity(recorded.get("persistent_volumes", {}), volumes)
+        except ValueError:
+            results.record(CHECKS[16], False)
+        else:
+            results.record(CHECKS[16], all(any(
+                mount.get("Type") == "volume" and mount.get("Destination") == target and mount.get("Name") == volumes[key]
+                for mount in runtime[service]["mounts"]) for key, (service, target) in PERSISTENT_MOUNTS.items()))
     health = command([*compose, "exec", "-T", "vault", "vault", "status", "-format=json"], env)
     if health is not None:
         status = json.loads(health)
@@ -134,12 +155,16 @@ def host_report(results):
                     "--resolve", host + ":443:127.0.0.1", "--output", "/dev/null",
                     "--write-out", "%{http_code}", "https://" + host + site["health_path"]])
     results.record(CHECKS[12], bool(code and re.fullmatch(r"[1-5][0-9]{2}", code)))
-    results.record(CHECKS[13], bool(code and re.fullmatch(r"2[0-9]{2}", code)))
-    if all(name in runtime for name in manifest["images"]):
+    api_ready = command([*compose, "exec", "-T", "api", "node", "-e",
+                         "fetch('http://127.0.0.1:5001/readyz').then(r => process.exit(r.ok ? 0 : 1))"
+                         ".catch(() => process.exit(1))"], env)
+    results.record(CHECKS[13], bool(code and re.fullmatch(r"2[0-9]{2}", code)) and api_ready is not None)
+    if all(service in runtime for service in APP_SERVICES.values()):
         results.record(CHECKS[14], all(
-            runtime[name]["running"] and runtime[name]["reference"] == item["reference"] and
-            runtime[name]["image"] == command(["docker", "image", "inspect", "--format", "{{.Id}}", item["reference"]])
-            for name, item in manifest["images"].items()))
+            runtime[service]["running"] and runtime[service]["reference"] == manifest["images"][name]["reference"] and
+            runtime[service]["image"] == command(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", manifest["images"][name]["reference"]])
+            for name, service in APP_SERVICES.items()))
 
 
 def main():
