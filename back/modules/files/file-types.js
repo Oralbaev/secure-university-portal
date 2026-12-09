@@ -51,12 +51,20 @@ const detectFileType = (fileName, content) => {
 /**
  * Makes a client file name safe to store and to echo in a
  * Content-Disposition header: no directories, control characters, quotes or
- * path separators, and a bounded length.
+ * path separators, no unpaired UTF-16 surrogates, and a bounded length.
  */
+const replaceLoneSurrogates = (value) =>
+  value.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    '_'
+  )
+
 const sanitizeFileName = (fileName) => {
   const base = path.basename(String(fileName || '').replace(/\\/g, '/'))
-  // eslint-disable-next-line no-control-regex
-  const cleaned = base.replace(/[\u0000-\u001f\u007f"<>:|?*/\\]/g, '_').trim()
+  const cleaned = replaceLoneSurrogates(
+    // eslint-disable-next-line no-control-regex
+    base.replace(/[\u0000-\u001f\u007f"<>:|?*/\\]/g, '_')
+  ).trim()
   const safe = cleaned.replace(/^\.+/, '') || 'file'
   if (safe.length <= 255) return safe
   const extension = path.extname(safe).slice(0, 10)

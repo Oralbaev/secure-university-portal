@@ -78,10 +78,28 @@ relevant. See `docs/security/evidence/phase5/TRIAGE.md` for the current scan.
   Design injects inline styles at runtime. Script execution remains restricted
   to `'self'`; see the triage file for the full rationale.
 
+## Property-based tests
+
+`fast-check` drives four backend test files:
+
+- `back/test/validators.property.test.js` — ObjectId strictness (including the
+  12-character mongoose edge case), ISO dates, `HH:MM`, pagination bounds,
+  login/change-password lengths, and grade creation fields.
+- `back/test/file-checks.property.test.js` — extension + magic-byte matching,
+  filename sanitization invariants, lone-surrogate handling and safe
+  Content-Disposition values.
+- `back/test/password-policy.property.test.js` — exact 10–128 policy bounds,
+  generated-password length/alphabet, and hash/verify round-trips.
+- `back/test/grade-scale.property.test.js` — score-to-letter mapping,
+  boundary behavior, monotonic points, GPA/credit consistency.
+
+`npm test` runs them with the rest of the backend suite. The file-check
+properties exposed an unpaired UTF-16 surrogate case that made
+`contentDisposition` throw; `sanitizeFileName` now replaces lone surrogates
+before the header is built.
+
 ## Planned increments
 
-- `fast-check` property tests for validators, file checks, password policy and
-  the grade scale.
 - `scripts/fuzz/fuzz-api.mjs` for malformed, oversized and injection payloads;
   any `5xx` is a failure.
 - Authenticated passive ZAP scan with JSON login and a Bearer header session
