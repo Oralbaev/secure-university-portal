@@ -1,0 +1,93 @@
+name: uninet
+
+# Use after compose.yaml and docker-compose.vault.yml.
+services:
+  mongo:
+    command: ["mongod", "--bind_ip_all", "--auth"]
+
+  api:
+    environment:
+      SECRET_KEY: !reset null
+      MONGO_DB_URL: !reset null
+      SECRETS_PROVIDER: vault
+      VAULT_SECRETS_FILE: /run/vault/backend.json
+      VAULT_READY_FILE: /run/vault/ready
+    volumes:
+      - vault-rendered:/run/vault:ro
+    depends_on:
+      vault-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+  vault:
+    restart: unless-stopped
+
+  vault-agent:
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/vault/watch-agent.sh"]
+    command: []
+    environment:
+      VAULT_ADDR: https://vault:8200
+      VAULT_CACERT: /ca/ca.crt
+    volumes:
+      - ./infrastructure/vault/watch-agent.sh:/etc/vault/watch-agent.sh:ro
+    healthcheck:
+      test: ["CMD", "sh", "-ec", "modified=$$(stat -c %Y /run/vault/ready); test $$(($$(date +%s) - modified)) -le 10"]
+
+  waf:
+    environment:
+      SSL_CERT_FILE: /run/secrets/waf.crt
+      SSL_CERT_KEY_FILE: /run/secrets/waf.key
+    volumes:
+      - type: bind
+        source: ${UNINET_SECRET_DIR:-/etc/uninet/secrets}/waf.crt
+        target: /run/secrets/waf.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${UNINET_SECRET_DIR:-/etc/uninet/secrets}/waf.key
+        target: /run/secrets/waf.key
+        read_only: true
+        bind:
+          create_host_path: false
+
+  grafana:
+    entrypoint: ["/bin/sh", "-ec", "grep -q '[^[:space:]]' /run/secrets/grafana-admin; exec /run.sh"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: !reset null
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin
+    volumes:
+      - type: bind
+        source: ${UNINET_SECRET_DIR:-/etc/uninet/secrets}/grafana-admin
+        target: /run/secrets/grafana-admin
+        read_only: true
+        bind:
+          create_host_path: false
+
+  alertmanager:
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start-production.sh"]
+    command: []
+    environment:
+      TELEGRAM_BOT_TOKEN: !reset null
+      TELEGRAM_CHAT_ID: !reset null
+    volumes:
+      - ./docker/observability/alertmanager/start-production.sh:/etc/alertmanager/start-production.sh:ro
+      - type: bind
+        source: ${UNINET_SECRET_DIR:-/etc/uninet/secrets}/telegram-token
+        target: /run/secrets/telegram-token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${UNINET_SECRET_DIR:-/etc/uninet/secrets}/telegram-chat
+        target: /run/secrets/telegram-chat
+        read_only: true
+        bind:
+          create_host_path: false
+
+  zap:
+    environment:
+      ZAP_AUTH_PASSWORD: !reset null
+      ZAP_AUTH_USERNAME: !reset null

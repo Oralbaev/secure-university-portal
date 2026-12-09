@@ -17,10 +17,12 @@ function readVaultSecrets(file) {
   }
 
   try {
-    const { dbName } = new MongoClient(secrets.MONGO_DB_URL).options
-    if (!dbName) throw new Error('Missing MongoDB database name.')
+    const { dbName, credentials } = new MongoClient(secrets.MONGO_DB_URL).options
+    if (!dbName || !credentials?.username || !credentials.password) {
+      throw new Error('MongoDB database name and credentials are required.')
+    }
   } catch {
-    throw new Error('Vault MONGO_DB_URL must be a valid MongoDB connection URI.')
+    throw new Error('Vault MONGO_DB_URL must be a valid MongoDB connection URI with credentials.')
   }
 
   return secrets

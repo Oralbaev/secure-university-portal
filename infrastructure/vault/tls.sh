@@ -11,7 +11,11 @@ chmod 0755 /ca
 
 # Never replace a working CA or a partially provisioned identity.
 if [ -f /operator/ca.key ] || [ -f /ca/ca.crt ] || [ -f /tls/server.key ] || [ -f /tls/server.crt ]; then
-  test -s /operator/ca.key && test -s /ca/ca.crt && test -s /tls/server.key && test -s /tls/server.crt
+  test -s /ca/ca.crt && test -s /tls/server.key && test -s /tls/server.crt
+  test "$(openssl x509 -in /tls/server.crt -pubkey -noout)" = "$(openssl pkey -in /tls/server.key -pubout)"
+  chmod 0444 /ca/ca.crt /tls/server.crt
+  chmod 0400 /tls/server.key
+  chown 100:1000 /tls/server.key /tls/server.crt
   exec openssl verify -CAfile /ca/ca.crt -verify_hostname vault /tls/server.crt
 fi
 

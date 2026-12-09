@@ -5,7 +5,8 @@ const { randomBytes } = require('node:crypto');
 
 const root = path.resolve(__dirname, '../..');
 const demo = process.env.VAULT_DEMO === '1';
-const project = process.env.COMPOSE_PROJECT_NAME ?? 'uninet-vault';
+const production = process.env.VAULT_STACK === 'production';
+const project = process.env.COMPOSE_PROJECT_NAME ?? (production ? 'uninet' : 'uninet-vault');
 const secretPath = 'secret/university-portal/backend';
 const apiPath = 'secret/data/university-portal/backend';
 const env = { ...process.env, COMPOSE_DISABLE_ENV_FILE: '1' };
@@ -13,7 +14,12 @@ let operatorMaterial;
 
 function compose(args, input = '') {
   const files = ['-f', 'docker-compose.vault.yml'];
-  if (demo) files.push('-f', 'infrastructure/vault/compose.demo.yml');
+  if (production) {
+    files.unshift('-f', 'compose.yaml');
+    files.push('-f', 'compose.production.yaml');
+  } else if (demo) {
+    files.push('-f', 'infrastructure/vault/compose.demo.yml');
+  }
   return spawnSync('docker', ['compose', '-p', project, ...files, ...args], {
     cwd: root, env, input, encoding: 'utf8', timeout: 120_000,
   });
@@ -43,6 +49,18 @@ function operator() {
 }
 
 function admin(args, input) {
+  if (production && !demo) {
+    const tokenFile = process.env.VAULT_OPERATOR_TOKEN_FILE;
+    if (!tokenFile) throw new Error('Set VAULT_OPERATOR_TOKEN_FILE to the protected operator token file.');
+    let token;
+    try {
+      token = fs.readFileSync(tokenFile, 'utf8').trim();
+    } catch {
+      throw new Error('Could not read the protected operator token file.');
+    }
+    if (!token || /\s/.test(token)) throw new Error('Invalid operator token file.');
+    return checked('Vault ' + args[0], authenticated(token, args, input));
+  }
   return checked('Vault ' + args[0], authenticated(operator().root_token, args, input));
 }
 
@@ -53,6 +71,7 @@ function demoOnly() {
 }
 
 function init() {
+  if (production) demoOnly();
   const status = vault(['operator', 'init', '-status']);
   if (status.status === 0) throw new Error('Vault is already initialized. Existing data was left in place.');
   if (status.status !== 2) throw new Error('Unable to check Vault initialization over TLS.');
@@ -64,6 +83,7 @@ function init() {
 }
 
 function unseal(index) {
+  if (production) demoOnly();
   if (![1, 2, 3].includes(index)) throw new Error('Specify a share number from 1 through 3.');
   const share = operator().unseal_keys_b64[index - 1];
   checked('Submit one unseal share', vault(['write', '-format=json', 'sys/unseal', 'key=-'], share));
@@ -126,6 +146,7 @@ function put(payload) {
 
 function seedDemo() {
   demoOnly();
+  if (production) throw new Error('Use the hardened stack MongoDB bootstrap procedure.');
   const script = [
     'umask 077',
     'test ! -e /demo-auth/admin && test ! -e /demo-auth/backend',

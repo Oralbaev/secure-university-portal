@@ -41,6 +41,69 @@ Vault and Agent use an internal network. The backend reads only the rendered fil
 | Ordinary settings | Set `PORT`, `NODE_ENV`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, service URLs, identifiers and paths through normal application configuration. |
 | Demo MongoDB credentials | The demo-only volume contains synthetic bootstrap and restricted database passwords. The backend uses the restricted account from the URI in Vault. |
 
+## Run with the hardened stack
+
+Use Docker Compose v2.24.4 or newer on Linux. Keep the existing Compose project
+name so the override reuses its MongoDB, upload and monitoring volumes.
+The single-node Vault requires manual unseal after a restart. Mount the
+observability credentials and approved WAF certificate outside the checkout.
+
+```bash
+export COMPOSE_PROJECT_NAME=uninet VAULT_STACK=production COMPOSE_DISABLE_ENV_FILE=1
+export UNINET_SECRET_DIR=/etc/uninet/secrets
+c() { docker compose -f compose.yaml -f docker-compose.vault.yml -f compose.production.yaml "$@"; }
+c config --quiet
+c --profile ops build vault-files
+node infrastructure/vault/setup.cjs tls
+c up -d vault
+```
+
+- **Initialize or recover Vault.** Initialize new Raft storage once from the
+  `vault-admin` ops container. Use `vault operator init -key-shares=3
+  -key-threshold=2` with `-pgp-keys` for the three custodians and
+  `-root-token-pgp-key` for the bootstrap operator. Save encrypted initialization
+  output in approved operator storage. On each restart, two custodians run
+  `c exec vault vault operator unseal` and enter their shares at the hidden prompt.
+  Keep the Raft volume and audit data. Use an approved CA and Vault certificate
+  for DNS name `vault`; the `tls` command creates local TLS material for bootstrap
+  and refuses to overwrite an existing identity.
+- **Migrate MongoDB before starting the API.** Back up the existing data and
+  confirm the project name. Stop the API, then run `c up -d mongo` to enable
+  `--auth` on the same volume. Run `c exec mongo mongosh --host 127.0.0.1`.
+  If the database has no users, the localhost exception permits creating the
+  first administrator. In `admin`, run
+  `db.createUser({user:"portal-admin",pwd:passwordPrompt(),roles:["userAdminAnyDatabase"]})`
+  and authenticate with `db.auth("portal-admin", passwordPrompt())`. If users
+  already exist, authenticate with the existing administrator. In `uninet`,
+  create the dedicated account with
+  `db.createUser({user:"portal-api",pwd:passwordPrompt(),roles:["readWrite"]})`.
+  Use its URI with explicitly encoded credentials and `authSource=uninet`.
+  Keep both MongoDB volumes. The override performs no database migration or deletion.
+- **Load Vault secrets.** Set `VAULT_OPERATOR_TOKEN_FILE` to a protected file
+  containing a short-lived authorized token. Run `node infrastructure/vault/setup.cjs configure`,
+  `node infrastructure/vault/setup.cjs put < /protected/backend.json`, then
+  `node infrastructure/vault/setup.cjs issue-approle`. Preserve the existing
+  signing key if active sessions must survive. Revoke the bootstrap token
+  after provisioning and rotate the AppRole Secret ID before its 24-hour TTL.
+- **Start and check.** Install `grafana-admin` readable by GID 472,
+  `telegram-token` and `telegram-chat` readable by GID 65534, and `waf.crt`
+  and `waf.key` readable by GID 101 under `UNINET_SECRET_DIR`. Protect the
+  private files with root ownership and mode `0440`. Alertmanager reads the
+  bot token from a file and uses the chat ID from its mounted configuration input.
+  Grafana consumes its file on first initialization. Rotate the admin password
+  separately on an existing Grafana volume. Run `c up -d --build --wait` and
+  check `c ps`, API readiness and the dashboards on loopback. Use the matching
+  WAF hostname and CA. Bind the edge publicly only after configuring approved TLS.
+- **Recover.** A sealed or unreachable Vault makes readiness and API requests
+  fail closed once the Agent removes its signal or the 10-second signal expires.
+  Restore Vault TLS and unseal. Check the Agent and renew AppRole credentials
+  if needed. Restart the API after replacing its rendered secrets because the
+  API loads them at startup. Leave persistent volumes in place.
+
+The default `compose.yaml` remains the loopback-only development and DAST
+configuration. The GCP delivery wrapper still requires its approved image-pinned
+Compose contract before remote rollout.
+
 ## Run the isolated demo
 
 Use Node 22, Docker Compose v2 and a Linux container runtime. For real secrets, disable swap on the Linux host or Docker VM before starting Vault. Integrated Raft uses memory-mapped files, so the server sets `disable_mlock = true` as [HashiCorp recommends](https://developer.hashicorp.com/vault/docs/configuration/storage/raft). The Vault services also set equal container memory and swap limits. The demo uses synthetic values only.

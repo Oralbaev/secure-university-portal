@@ -17,6 +17,7 @@ const secrets = SECRETS_PROVIDER === 'vault'
 
 const config = {
   SECRETS_PROVIDER,
+  VAULT_READY_FILE: SECRETS_PROVIDER === 'vault' ? process.env.VAULT_READY_FILE : undefined,
   SECRET_KEY: secrets.SECRET_KEY,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,

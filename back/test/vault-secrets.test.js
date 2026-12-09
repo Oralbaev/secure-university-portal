@@ -1,12 +1,13 @@
 const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { mkdtempSync, rmSync, utimesSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const test = require('node:test')
 
 const readVaultSecrets = require('../config/vault-secrets')
+const vaultReady = require('../helpers/observability/vault-readiness')
 const configPath = require.resolve('../config')
 
 function fixture(t) {
@@ -37,6 +38,24 @@ test('missing, malformed and invalid Vault secrets fail safely', (t) => {
     MONGO_DB_URL: 'invalid-synthetic-uri'
   }))
   assert.throws(() => readVaultSecrets(file), /Vault MONGO_DB_URL must be a valid MongoDB connection URI/)
+  writeFileSync(file, JSON.stringify({
+    SECRET_KEY: randomBytes(32).toString('hex'),
+    MONGO_DB_URL: 'mongodb://localhost:27017/synthetic'
+  }))
+  assert.throws(() => readVaultSecrets(file), /with credentials/)
+})
+
+test('a missing, stale or future Vault Agent heartbeat fails closed', (t) => {
+  const { file } = fixture(t)
+  assert.equal(vaultReady(), true)
+  assert.equal(vaultReady(file), false)
+  writeFileSync(file, '')
+  assert.equal(vaultReady(file), true)
+  for (const offset of [-30_000, 30_000]) {
+    const time = new Date(Date.now() + offset)
+    utimesSync(file, time, time)
+    assert.equal(vaultReady(file), false)
+  }
 })
 
 test('environment mode remains compatible and Vault mode never falls back', (t) => {

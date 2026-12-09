@@ -3,8 +3,14 @@ const mongoose = require('mongoose')
 const config = require('./config')
 const app = require('./app')
 const logger = require('./helpers/observability/logger')
+const vaultReady = require('./helpers/observability/vault-readiness')
 
 const SHUTDOWN_TIMEOUT_MS = 10000
+
+if (!vaultReady(config.VAULT_READY_FILE)) {
+  logger.error('Vault Agent is not ready')
+  process.exit(1)
+}
 
 mongoose
   .connect(config.MONGO_DB_URL)

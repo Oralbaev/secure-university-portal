@@ -2,6 +2,8 @@ const express = require('express')
 const mongoose = require('mongoose')
 
 const { metricsHandler } = require('./metrics')
+const config = require('../../config')
+const vaultReady = require('./vault-readiness')
 
 const router = express.Router()
 
@@ -23,7 +25,8 @@ router.get('/healthz', (req, res) => {
 // Readiness: dependencies needed to serve traffic are usable.
 router.get('/readyz', async (req, res) => {
   try {
-    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+    if (!vaultReady(config.VAULT_READY_FILE) ||
+        mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
       throw new Error('database is not connected')
     }
     await withTimeout(
