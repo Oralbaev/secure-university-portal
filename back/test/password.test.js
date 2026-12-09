@@ -9,7 +9,7 @@ const {
 } = require('../helpers/utils/password')
 
 test('password hashes use unique salts and verify the original password', async () => {
-  const password = 'CorrectHorseBattery!'
+  const password = generateTemporaryPassword(20)
   const [firstHash, secondHash] = await Promise.all([
     hashPassword(password),
     hashPassword(password)

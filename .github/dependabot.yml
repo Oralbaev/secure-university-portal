@@ -18,6 +18,15 @@ updates:
     groups:
       frontend-dependencies:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /developer-hub
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      developer-hub-dependencies:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -16,7 +16,7 @@ This guide describes the current local development setup and the review process 
 
 1. Open a terminal in `back/`.
 2. If `.env` does not exist, copy `.env.example` to `.env`; keep an existing local `.env` intact.
-3. Keep `NODE_ENV=development` for local work. Set `MONGO_DB_URL` to the local MongoDB instance.
+3. Keep `NODE_ENV=development` for local work. Set `MONGO_DB_URL` to the local MongoDB instance and generate a unique local `SECRET_KEY`.
 4. Install dependencies and start the API:
 
    ```powershell
@@ -26,7 +26,7 @@ This guide describes the current local development setup and the review process 
 
 The API listens on `127.0.0.1:5001` in development so it is reachable only from this computer. In production it binds to `0.0.0.0` for the deployment network. The frontend's default API URL is `http://localhost:5001/api`.
 
-To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development and uses a known demo password unless overridden with `SEED_STUDENT_PASSWORD`. Never use the demo account or its default password outside a local development database.
+To create a development student, run `npm run seed:student` from `back/`. This seed is limited to development. Set `SEED_STUDENT_PASSWORD` in your environment or local `back/.env` before running the seed. Choose a synthetic password of 10 to 128 characters.
 
 After the student seed, run `npm run seed:academics` from `back/` to create the demo courses and grades used by the transcript page. The academic seed is idempotent, is limited to development, and can attach an existing teacher with `SEED_TEACHER_USERNAME`.
 
@@ -46,12 +46,12 @@ Vite normally serves the application at `http://localhost:5173`. Set `VITE_API_U
 
 ### Local checks
 
-The current frontend scripts include:
+The frontend scripts are:
 
 - `npm run lint`
 - `npm run build`
 
-Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, student/teacher/admin grade-access rules, the shared record-access policy, rate limiting, security headers, and upload type checks. `test/api.integration.test.js` runs the HTTP API against MongoDB when `TEST_MONGO_URL` points at a disposable server; CI provides one through a MongoDB service container.
+Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint` and `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, student/teacher/admin grade-access rules, the shared record-access policy, rate limiting, security headers, and upload type checks. `test/api.integration.test.js` runs the HTTP API against MongoDB when `TEST_MONGO_URL` points at a disposable server; CI provides one through a MongoDB service container.
 
 ## 3. Secrets and local data
 
@@ -85,9 +85,47 @@ Reviewers should check:
 
 ## 6. Current automation status
 
-The repository now contains GitHub Actions workflows for backend tests, frontend lint/build, npm dependency audits, Semgrep SAST, and Gitleaks secret scanning. The workflow files are in `.github/workflows/`. On feature branches, checks run for pull requests; push-triggered checks run on `main`. This avoids running the same six jobs twice for every feature-branch push and PR update. The first GitHub run exposed fixable frontend advisories and Semgrep findings. After updating the lockfile, allowlisting module loading, adding Dependabot cooldowns, and documenting why cookie-based CSRF protection does not apply to the Bearer-token auth flow, local tests, lint/build, and dependency audits passed on 2026-10-22. All six PR checks passed on commit `469746e`; use the live PR link for the latest head and review state. Branch protection on `main` requires a pull request, one approval, an up-to-date branch, and all six jobs, and dismisses stale approvals.
+GitHub Actions runs backend lint and tests, frontend lint and build, dependency audits, Semgrep, Gitleaks and the Developer Hub build on PRs to `main` and pushes to `main`. Dependabot handles dependency updates. Keep the existing branch protection and review requirements. See [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) for historical results and the current PR for its checks.
 
-## 7. Ownership
+## 7. Static analysis with SonarJS
+
+Both ESLint configs include the recommended `eslint-plugin-sonarjs` rules. The **Backend tests** and **Frontend lint and build** jobs run them through their existing lint steps. The frontend loads its TypeScript project for rules that use types.
+
+From the repository root, after installing each application's dependencies:
+
+```sh
+npm --prefix back run lint
+npm --prefix front run lint
+```
+
+Use the reported `sonarjs/` rule ID and source location to review and fix findings. The analysis requires no service credentials.
+
+## 8. Security checks
+
+Use Semgrep **1.179.0** to match CI. Run from the repository root:
+
+```sh
+semgrep scan --config auto --error
+gitleaks git --redact .
+npm --prefix back audit --audit-level=high
+npm --prefix front audit --audit-level=high
+npm --prefix developer-hub audit --audit-level=high
+```
+
+The backend ESLint rule `no-restricted-properties` requires modules to use `back/config/index.js` instead of reading `process.env` directly. The backend test suite exercises both accepted and rejected code.
+
+## 9. Developer Hub and GitHub Pages
+
+Start with the [Developer Hub quick start](../developer-hub/quick-start.md). Run `npm ci` and `npm run docs:dev` in `developer-hub/`, or use `npm run docs:build` and `npm run docs:preview` for a production preview.
+
+1. In GitHub, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+2. In **Settings → Environments → github-pages**, allow deployments from the protected `main` branch. Configure required environment reviewers if suitable for the repository.
+3. After the workflow reaches `main` through an authorized reviewed PR, check **Actions → Developer Hub → Deploy Developer Hub**. Open the URL reported by the `github-pages` deployment, verify navigation and interactions, then add that URL to the README.
+4. After a genuine successful PR run, require **Developer Hub build** and **npm audit (developer-hub)** in the existing `main` ruleset or branch protection. The Pages deployment job runs only on main pushes and is not a PR check.
+
+Hosted deployment is pending. Pull requests build the Hub with read-only repository permissions.
+
+## 10. Ownership
 
 - Student 1 leads backend, identity management, and application security.
 - Student 2 leads DevSecOps, repository workflow, automation, and this guide.

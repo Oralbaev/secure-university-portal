@@ -31,6 +31,27 @@ The team may share evidence and review each other's work; ownership above identi
 5. Demonstrate identity management and verify the cryptography implementation. **Temporary local runtime done:** 16 of 16 API checks passed against an in-memory MongoDB; the ordinary local MongoDB service is not present on this workstation yet. The team chose not to deploy publicly at this stage.
 6. Capture two complete development/review/analyze examples and update this checklist with evidence. **PR #2 and PR #3 both have approval evidence.** PR #3's approval/check state is linked in [Development and Review Examples](DEVELOPMENT_EXAMPLES.md); check its live head before presenting because later commits dismiss old approvals.
 
+## MIDTERM completion evidence
+
+Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the [Developer Guide](DEVELOPER_GUIDE.md) for hosted setup. The original checkpoint evidence above remains historical. PR #3 and PR #6 have GitHub approval records.
+
+| Area | Local commands and observed result |
+| --- | --- |
+| Backend | The MIDTERM integration ran 69 backend tests against MongoDB 7.0. See [Backend lint follow-up](#backend-lint-follow-up) for the upload and seed changes. |
+| Frontend | In `front/`, `npm run lint` with SonarJS and `npm run build` passed. Vite reports a chunk above 500 kB. |
+| Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
+| Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
+| Workflows and secrets | Workflow validation passed locally. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
+| Developer Hub | In `developer-hub/`, `npm run docs:build` passed, including link validation. Browser checks passed for persisted onboarding, the pipeline diagram and secure coding examples. |
+
+Pending hosted evidence includes passing GitHub checks, successful Pages deployment and teammate review. Follow the [GitHub Pages setup](DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
+
+## Backend lint follow-up
+
+- The unused S3 multipart middleware was removed. `/api/files` still accepts one file per request with a default limit of 10 MiB.
+- The development student seed requires `SEED_STUDENT_PASSWORD` and keeps it out of logs.
+- The migration refactor preserves its database updates. SonarJS rules remain enabled.
+
 ## Scope note
 
 The PDF separates midterm requirements from endterm requirements. The endterm list includes dynamic security analysis, a full security pipeline, AI-agent security, infrastructure security, monitoring/observability, and incident management. They are not marked as midterm blockers here, though early DevSecOps work can provide a foundation.

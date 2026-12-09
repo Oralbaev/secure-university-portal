@@ -104,7 +104,7 @@ const ManageTimetable: FC = () => {
         </Button>
       </Space>
 
-      {slots.error && <Alert type="error" showIcon message={errorText(slots.error)} />}
+      {slots.error && <Alert type="error" showIcon title={errorText(slots.error)} />}
 
       {courseId && (
         <Table<ScheduleSlot>

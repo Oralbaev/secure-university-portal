@@ -64,7 +64,7 @@ const DescriptionModal: FC<{
           {request.description}
         </Typography.Paragraph>
         {request.response && (
-          <Alert type="info" message="Response" description={request.response} />
+          <Alert type="info" title="Response" description={request.response} />
         )}
       </>
     )}
@@ -162,7 +162,7 @@ const StudentRequests: FC = () => {
         </Form>
       </Card>
 
-      {error && <Alert type="error" showIcon message={errorText(error)} />}
+      {error && <Alert type="error" showIcon title={errorText(error)} />}
       <Table<StudentRequest>
         columns={columns}
         dataSource={data?.requests ?? []}
@@ -189,10 +189,10 @@ const ReviewRequests: FC = () => {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["requests", "all", status],
-    queryFn: () =>
-      apiRequest<RequestsResponse>(
-        `/requests?limit=100${status === "all" ? "" : `&status=${status}`}`,
-      ),
+    queryFn: () => {
+      const statusQuery = status === "all" ? "" : `&status=${status}`
+      return apiRequest<RequestsResponse>(`/requests?limit=100${statusQuery}`)
+    },
   })
 
   const review = useMutation({
@@ -264,7 +264,7 @@ const ReviewRequests: FC = () => {
           ]}
         />
       </Space>
-      {error && <Alert type="error" showIcon message={errorText(error)} />}
+      {error && <Alert type="error" showIcon title={errorText(error)} />}
       <Table<StudentRequest>
         columns={columns}
         dataSource={data?.requests ?? []}
@@ -306,19 +306,21 @@ const ReviewRequests: FC = () => {
 const Requests: FC = () => {
   const user = getStoredUser()
   const isReviewer = user?.role === "staff" || user?.role === "admin"
+  let content = (
+    <Alert type="info" showIcon title="Requests are available to students and staff." />
+  )
+  if (isReviewer) {
+    content = <ReviewRequests />
+  } else if (user?.role === "student") {
+    content = <StudentRequests />
+  }
 
   return (
     <div>
       <Typography.Title level={3} style={{ marginTop: 0 }}>
         Requests
       </Typography.Title>
-      {isReviewer ? (
-        <ReviewRequests />
-      ) : user?.role === "student" ? (
-        <StudentRequests />
-      ) : (
-        <Alert type="info" showIcon message="Requests are available to students and staff." />
-      )}
+      {content}
     </div>
   )
 }

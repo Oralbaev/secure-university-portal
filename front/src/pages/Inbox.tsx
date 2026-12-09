@@ -40,7 +40,7 @@ const MessageList: FC<{ box: Box; onOpen: (id: string) => void }> = ({ box, onOp
       ),
   })
 
-  if (error) return <Alert type="error" showIcon message={errorText(error)} />
+  if (error) return <Alert type="error" showIcon title={errorText(error)} />
 
   return (
     <Table<Message>
@@ -203,7 +203,7 @@ const Inbox: FC = () => {
         }
       >
         {opened.isLoading && <Spin />}
-        {opened.error && <Alert type="error" showIcon message={errorText(opened.error)} />}
+        {opened.error && <Alert type="error" showIcon title={errorText(opened.error)} />}
         {current && (
           <>
             <Typography.Text type="secondary">
@@ -237,9 +237,10 @@ const Inbox: FC = () => {
                 value: contact.username,
                 label: personName(contact),
               }))}
-              filterOption={(input, option) =>
-                String(option?.label ?? "").toLowerCase().includes(input.toLowerCase())
-              }
+              showSearch={{
+                filterOption: (input, option) =>
+                  String(option?.label ?? "").toLowerCase().includes(input.toLowerCase()),
+              }}
             />
           </Form.Item>
           <Form.Item

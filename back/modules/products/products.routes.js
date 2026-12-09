@@ -1,6 +1,5 @@
 const express = require('express')
 const ProductsControllers = require('./products.controller')
-const requireUser = require('../../helpers/auth/requireUser')
 const requireAdmin = require('../../helpers/auth/requireAdmin')
 const { validate } = require('../../helpers/validate')
 const { createSchema, getSchema, updateSchema, deleteSchema } = require('./products.validator')

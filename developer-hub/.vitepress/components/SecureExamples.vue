@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+
+const examples = [
+  {
+    label: 'JWT signing',
+    insecure: "jwt.sign(payload, 'fixture-only');",
+    secure: 'jwt.sign(payload, config.SECRET_KEY);',
+    explanation: 'Load the signing key through shared configuration to keep it out of source and allow key rotation.',
+  },
+  {
+    label: 'Credential logging',
+    insecure: "console.warn('Password', user.password);",
+    secure: "console.info('Password change completed', user.id);",
+    explanation: 'Log the operation and outcome while keeping credential values out of logs.',
+  },
+  {
+    label: 'MongoDB filters',
+    insecure: 'Users.findOne(req.query);',
+    secure: 'Users.findOne({ username: validatedUsername });',
+    explanation: 'Validate the request fields and construct the database filter from the fields you expect.',
+  },
+  {
+    label: 'Environment settings',
+    insecure: 'const signingKey = process.env.SECRET_KEY;',
+    secure: "const config = require('../../config');\nconst signingKey = config.SECRET_KEY;",
+    explanation: 'ESLint no-restricted-properties enforces access through shared configuration in backend modules.',
+  },
+];
+const selected = ref(examples[0]);
+</script>
+
+<template>
+  <div class="examples">
+    <div class="controls" role="group" aria-label="Select a secure coding topic">
+      <button
+        v-for="example in examples"
+        :key="example.label"
+        type="button"
+        :aria-pressed="selected.label === example.label"
+        @click="selected = example"
+      >
+        {{ example.label }}
+      </button>
+    </div>
+    <p role="status">{{ selected.explanation }}</p>
+    <div class="snippets">
+      <figure>
+        <figcaption>Insecure example</figcaption>
+        <pre><code>{{ selected.insecure }}</code></pre>
+      </figure>
+      <figure>
+        <figcaption>Safe alternative</figcaption>
+        <pre><code>{{ selected.secure }}</code></pre>
+      </figure>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.snippets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.65rem;
+}
+
+figure {
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+figcaption {
+  font-weight: 600;
+}
+
+pre {
+  margin: 0.45rem 0 0;
+  overflow-x: auto;
+}
+</style>
