@@ -6,6 +6,7 @@ services:
     command: ["mongod", "--bind_ip_all", "--auth"]
 
   api:
+    user: "1000:1000"
     environment:
       SECRET_KEY: !reset null
       MONGO_DB_URL: !reset null
@@ -19,6 +20,9 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+  web:
+    user: "101:101"
 
   vault:
     restart: unless-stopped
@@ -36,7 +40,11 @@ services:
       test: ["CMD", "sh", "-ec", "modified=$$(stat -c %Y /run/vault/ready); test $$(($$(date +%s) - modified)) -le 10"]
 
   waf:
+    ports: !override
+      - "127.0.0.1:443:8443"
     environment:
+      SSL_REDIRECT_PORT: "443"
+      NGINX_X_FORWARDED_PORT: "443"
       SSL_CERT_FILE: /run/secrets/waf.crt
       SSL_CERT_KEY_FILE: /run/secrets/waf.key
     volumes:
@@ -54,6 +62,7 @@ services:
           create_host_path: false
 
   grafana:
+    ports: !reset []
     entrypoint: ["/bin/sh", "-ec", "grep -q '[^[:space:]]' /run/secrets/grafana-admin; exec /run.sh"]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: !reset null
@@ -67,6 +76,7 @@ services:
           create_host_path: false
 
   alertmanager:
+    ports: !reset []
     entrypoint: ["/bin/sh", "/etc/alertmanager/start-production.sh"]
     command: []
     environment:
@@ -86,6 +96,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  prometheus:
+    ports: !reset []
+
+  loki:
+    ports: !reset []
 
   zap:
     environment:

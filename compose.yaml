@@ -21,7 +21,7 @@ x-hardening: &hardening
 
 services:
   mongo:
-    image: mongo:7
+    image: mongo:7.0.50-jammy@sha256:2d752144818d9e988b667df92092ec05666cc4008d0ec5b6a0ff92ab241aec2c
     restart: unless-stopped
     <<: *hardening
     # Official image user. The named volumes inherit 999:999 ownership.
@@ -141,7 +141,7 @@ services:
   waf:
     # OWASP ModSecurity CRS edge. The image runs as nginx (uid 101) on
     # unprivileged ports 8080/8443; compose publishes 80/443.
-    image: owasp/modsecurity-crs:4.30.0-nginx-202611190211
+    image: owasp/modsecurity-crs:4.31.0-nginx-alpine-202612090212@sha256:864fd79eca388edd6ef110680772defd73c8a256c2f8c27ccfad8f29c0905bed
     restart: unless-stopped
     <<: *hardening
     user: "101:101"
@@ -212,7 +212,7 @@ services:
   # and Grafana reach each other over the dedicated monitoring network.
   # ---------------------------------------------------------------------------
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     restart: unless-stopped
     <<: *hardening
     user: "65534:65534"
@@ -268,7 +268,7 @@ services:
     # Routes Prometheus alerts to Telegram. Delivery only works once real
     # TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID values are set in .env; the defaults
     # keep the stack startable without a secret.
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     restart: unless-stopped
     <<: *hardening
     user: "65534:65534"
@@ -315,7 +315,7 @@ services:
       start_period: 10s
 
   grafana:
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.2.8@sha256:21cd774902828eb975f41b9364031b109bddd60f497f7372162eb7727aaccbc4
     restart: unless-stopped
     <<: *hardening
     user: "472:472"
@@ -369,7 +369,7 @@ services:
       start_period: 30s
 
   loki:
-    image: grafana/loki:3.6.22
+    image: grafana/loki:3.6.22@sha256:4cf4ceb20e88b0543c88b541a71797c22a46eade04dd588dcdebf9f2b9c36063
     restart: unless-stopped
     <<: *hardening
     user: "10001:10001"
@@ -404,7 +404,7 @@ services:
       start_period: 15s
 
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
     restart: unless-stopped
     <<: *hardening
     user: "473:473"
@@ -450,7 +450,7 @@ services:
     # Reads host cgroups and containerd metadata. This is the one monitoring
     # exception to non-root: it needs the root-owned containerd socket and
     # cgroup view, but still drops all capabilities and is read-only.
-    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
     restart: unless-stopped
     <<: *hardening
     user: "0:0"
@@ -492,7 +492,7 @@ services:
       start_period: 20s
 
   node-exporter:
-    image: prom/node-exporter:v1.13.1
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     restart: unless-stopped
     <<: *hardening
     user: "65534:65534"

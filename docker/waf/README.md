@@ -1,6 +1,6 @@
 # Edge WAF (nginx + ModSecurity CRS)
 
-The edge uses `owasp/modsecurity-crs:4.30.0-nginx-202611190211`. It terminates
+The edge uses the digest-pinned OWASP CRS 4.31.0 image from `compose.yaml`. It terminates
 TLS on 443, redirects HTTP to HTTPS on 80, runs OWASP CRS in anomaly-scoring
 mode at paranoia level 1, and proxies to the `web` SPA/API server.
 
@@ -20,16 +20,21 @@ The compose service therefore provides:
 | `/var/cache/nginx` | tmpfs | nginx caches |
 | `/var/log/nginx`, `/var/log/modsecurity` | tmpfs | bounded local log files |
 
-The volumes are seeded from the image the first time they are created. When
-upgrading the WAF image, remove **only** these two volumes so the new image's
-templates are copied in; do not use `docker compose down -v`, which would also
-delete the database and uploads:
+The volumes are seeded from the image the first time they are created. For an
+existing stack, preserve both old volumes and select fresh names in a local
+Compose override loaded alongside the new image and CRS policy:
 
-```bash
-docker compose rm -sf waf
-docker volume rm uninet_waf-config uninet_waf-modsecurity
-docker compose up -d --wait
+```yaml
+volumes:
+  waf-config:
+    name: uninet_waf-config-crs431
+  waf-modsecurity:
+    name: uninet_waf-modsecurity-crs431
 ```
+
+Verify HTTPS and the upstream response before switching traffic. Roll back the
+WAF image, CRS policy and volume selection together. Keep named volumes for
+MongoDB, uploads, Vault and observability attached to their original services.
 
 ## TLS
 

@@ -1,0 +1,36 @@
+name: Production contract
+
+on:
+  pull_request:
+    paths:
+      - 'compose*.yaml'
+      - 'docker-compose.vault.yml'
+      - 'docker/**'
+      - 'infrastructure/vault/**'
+      - 'scripts/deploy.sh'
+      - 'scripts/gcp/**'
+      - '.github/workflows/production-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate production composition and deployment behavior
+        env:
+          UNINET_TEST_COMPOSE: '1'
+          UNINET_TEST_BASH: bash
+        run: |
+          docker compose version
+          bash -n scripts/deploy.sh
+          bash -n scripts/gcp/check-monitoring.sh
+          python3 -B -m unittest discover -s scripts/gcp -p 'test_*.py'
+      - name: Check monitoring against the runner Docker daemon
+        run: bash scripts/gcp/check-monitoring.sh
