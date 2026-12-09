@@ -90,6 +90,56 @@ export type StudentFile = {
   uploadedAt: string
 }
 
+export type IncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4"
+
+export type IncidentStatus =
+  | "open"
+  | "investigating"
+  | "contained"
+  | "resolved"
+  | "closed"
+
+export type IncidentCategory =
+  | "credential-compromise"
+  | "token-theft"
+  | "data-exposure"
+  | "container-escape"
+  | "image-supply-chain"
+  | "docker-socket"
+  | "waf-bypass"
+  | "monitoring-leak"
+  | "log-injection"
+  | "monitoring-compromise"
+  | "tls-misconfiguration"
+  | "secret-exposure"
+  | "denial-of-service"
+  | "other"
+
+export type IncidentTimelineEntry = {
+  id: string
+  at: string
+  type: string
+  note?: string
+  from?: string
+  to?: string
+  actor?: Person | null
+}
+
+export type Incident = {
+  id: string
+  title: string
+  description: string
+  severity: IncidentSeverity
+  status: IncidentStatus
+  category: IncidentCategory
+  owner: Person | null
+  detectedAt: string
+  resolvedAt?: string | null
+  createdAt: string
+  updatedAt: string
+  timeline: IncidentTimelineEntry[]
+}
+
 export type AuditEvent = {
   _id: string
   action: string

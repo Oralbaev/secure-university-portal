@@ -49,6 +49,20 @@ const mongoUp = new client.Gauge({
   registers: [register]
 })
 
+const securityEventsTotal = new client.Counter({
+  name: 'uninet_security_events_total',
+  help: 'Security incidents recorded, by category and severity',
+  labelNames: ['type', 'severity'],
+  registers: [register]
+})
+
+const incidentsOpen = new client.Gauge({
+  name: 'uninet_incidents_open',
+  help: 'Incidents currently open, investigating or contained, by severity',
+  labelNames: ['severity'],
+  registers: [register]
+})
+
 const setMongoUp = () => {
   mongoUp.set(mongoose.connection.readyState === 1 ? 1 : 0)
 }
@@ -103,5 +117,7 @@ const metricsHandler = async (req, res) => {
 module.exports = {
   register,
   metricsMiddleware,
-  metricsHandler
+  metricsHandler,
+  securityEventsTotal,
+  incidentsOpen
 }

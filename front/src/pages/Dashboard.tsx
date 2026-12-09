@@ -11,6 +11,7 @@ import {
   TeamOutlined,
   CalendarOutlined,
   AuditOutlined,
+  AlertOutlined,
 } from "@ant-design/icons"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Button, Layout, Menu, theme, Typography } from "antd"
@@ -24,6 +25,7 @@ import AttendanceMark from "./Attendance"
 import ManageEnrollments from "./ManageEnrollments"
 import ManageTimetable from "./ManageTimetable"
 import AuditLog from "./AuditLog"
+import Incidents from "./Incidents"
 import { getStoredUser } from "../api/client"
 
 const { Header, Sider, Content } = Layout
@@ -46,6 +48,7 @@ const staffComponents: Record<string, React.FC> = {
 
 const adminComponents: Record<string, React.FC> = {
   "9": AuditLog,
+  "10": Incidents,
 }
 
 const App: React.FC = () => {
@@ -111,7 +114,10 @@ const App: React.FC = () => {
                 ]
               : []),
             ...(isAdmin
-              ? [{ key: "9", icon: <AuditOutlined />, label: "Audit log" }]
+              ? [
+                  { key: "9", icon: <AuditOutlined />, label: "Audit log" },
+                  { key: "10", icon: <AlertOutlined />, label: "Incidents" },
+                ]
               : []),
           ]}
         />
