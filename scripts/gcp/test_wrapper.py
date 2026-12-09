@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from deployment import COMPOSE_FILES, compose_controls
+from deployment import COMPOSE_FILES, compose_bind_default, compose_controls
 from test_deployment import candidate, render_contract
 
 
@@ -27,7 +27,7 @@ class WrapperTests(unittest.TestCase):
                 item["tag"] = item["tag"].split(":")[0] + ":" + updated["commit"]
                 item["reference"] = item["reference"].split("@")[0] + "@sha256:" + "d" * 64
             config = render_contract()
-            _, volumes = compose_controls(config, baseline["images"])
+            _, volumes = compose_controls(config, baseline["images"], omitted_create_host_path=compose_bind_default())
             current.write_text(json.dumps(dict(baseline, persistent_volumes=volumes)))
             mock_config = base / "compose.json"
             mock_config.write_text(json.dumps(config))
@@ -45,6 +45,8 @@ class WrapperTests(unittest.TestCase):
             # Redirect host-only prerequisites. The rest of the wrapper runs verbatim.
             script = script.replace('$EUID -eq 0', '0 -eq 0')
             script = script.replace('-S /var/run/docker.sock && -S /run/containerd/containerd.sock && ', '')
+            # The render-only probe must discover the test runner's Compose plugin.
+            script = script.replace(' HOME=/root DOCKER_CONFIG=/root/.docker', '')
             mock = base / "daemon.py"
             mock.write_text(
                 """import json, os, sys
@@ -87,7 +89,7 @@ elif tool == 'docker':
             stubs += '\nflock() { return 0; }\npython3() { "$MOCK_PYTHON" "$@" | tr -d "\\r"; }'
             script = script.replace("set -euo pipefail", "set -euo pipefail\n" + stubs, 1)
             # Use Git Bash's coreutils on Windows when system paths are absent.
-            wrapper.write_text(script.replace(':/bin HOME=', ':/bin:$PATH HOME='), newline="\n")
+            wrapper.write_text(script.replace(':/usr/bin:/sbin:/bin\n', ':/usr/bin:/sbin:/bin:$PATH\n'), newline="\n")
 
             def run(*args, manifest=updated, **extra):
                 return subprocess.run([os.environ["UNINET_TEST_BASH"], wrapper.as_posix(), *args],

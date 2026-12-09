@@ -9,7 +9,7 @@ import subprocess
 
 from cloud import validate, vm_checks
 from deployment import (APP, APP_SERVICES, COMPOSE_FILES, PERSISTENT_MOUNTS, check_volume_identity,
-                        compose_controls, non_root, release, restricted, settings)
+                        compose_bind_default, compose_controls, non_root, release, restricted, settings)
 
 ROOT = Path("/opt/uninet")
 CHECKS = (
@@ -100,7 +100,7 @@ def host_report(results):
     if model is None:
         return
     config = json.loads(model)
-    checks, volumes = compose_controls(config, manifest["images"])
+    checks, volumes = compose_controls(config, manifest["images"], omitted_create_host_path=compose_bind_default(env))
     results.record(CHECKS[15], all(checks.values()))
     names = tuple(config["services"])
     runtime = {}

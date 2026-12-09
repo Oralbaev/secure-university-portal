@@ -1,7 +1,9 @@
 """Validate release and Compose data without logging inputs."""
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 APP_SERVICES = {"backend": "api", "frontend": "web"}
@@ -83,6 +85,45 @@ def mounts(service):
     return {mount["target"]: mount for mount in service.get("volumes", [])}
 
 
+def compose_bind_default(env=None):
+    expected = {"/no-create": False, "/create": True}
+    probe = {"services": {"probe": {"image": "scratch", "volumes": [
+        {"type": "bind", "source": "/uninet-bind-probe" + target, "target": target,
+         "read_only": True, "bind": {"create_host_path": create}}
+        for target, create in expected.items()
+    ]}}}
+    env = {key: value for key, value in (os.environ if env is None else env).items()
+           if not key.startswith("COMPOSE_")}
+    env["COMPOSE_DISABLE_ENV_FILE"] = "1"
+    command = ["docker", "compose", "-p", "uninet-bind-probe", "-f", "-", "config",
+               "--no-env-resolution", "--format", "json"]
+    try:
+        result = subprocess.run(command, input=json.dumps(probe), env=env, capture_output=True,
+                                text=True, timeout=15, check=True)
+        rendered = mounts(json.loads(result.stdout)["services"]["probe"])
+        omitted = []
+        require(rendered.keys() == expected.keys(), "Unexpected Compose bind probe mounts.")
+        for target, create in expected.items():
+            options = rendered[target].get("bind", {})
+            require(rendered[target].get("type") == "bind" and isinstance(options, dict),
+                    "Invalid Compose bind probe options.")
+            if "create_host_path" not in options:
+                omitted.append(create)
+            else:
+                require(options["create_host_path"] is create, "Compose changed the bind creation flag.")
+        require(len(omitted) <= 1, "Compose omitted both bind creation flags.")
+        # Compose v2 omits false. Compose v5 can omit true. No version guessing.
+        return omitted[0] if omitted else None
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError):
+        raise ValueError("Could not determine how Compose renders bind creation.") from None
+
+
+def read_only_bind_without_creation(mount, omitted_create_host_path):
+    bind = mount.get("bind", {})
+    return (mount.get("type") == "bind" and mount.get("read_only") is True and isinstance(bind, dict) and
+            bind.get("create_host_path", omitted_create_host_path) is False)
+
+
 def approved_socket_mounts(name, service):
     sockets = [mount for mount in service.get("volumes", [])
                if any(str(mount.get(key, "")).endswith(("/docker.sock", "/containerd.sock"))
@@ -112,7 +153,7 @@ def check_volume_identity(previous, current):
             "Persistent volume identities changed.")
 
 
-def compose_controls(config, images):
+def compose_controls(config, images, *, omitted_create_host_path=None):
     """Return named policy results and the actual Compose volume names."""
     entries = config["services"]
     require(set(entries) == SERVICE_NETWORKS.keys(), "Unexpected or missing production services.")
@@ -153,10 +194,10 @@ def compose_controls(config, images):
     results["Authenticated MongoDB"] = (entries["mongo"].get("command") == ["mongod", "--bind_ip_all", "--auth"]
                                          and entries["mongo"].get("user") == "999:999")
     waf = entries["waf"]
+    waf_mounts = mounts(waf)
     results["Read-only WAF TLS files"] = all(
-        waf.get("environment", {}).get(key) == target and mounts(waf).get(target, {}).get("type") == "bind" and
-        mounts(waf)[target].get("read_only") is True and
-        mounts(waf)[target].get("bind", {}).get("create_host_path") is False
+        waf.get("environment", {}).get(key) == target and
+        read_only_bind_without_creation(waf_mounts.get(target, {}), omitted_create_host_path)
         for key, target in (("SSL_CERT_FILE", "/run/secrets/waf.crt"), ("SSL_CERT_KEY_FILE", "/run/secrets/waf.key")))
 
     api = entries["api"]
@@ -210,7 +251,9 @@ def main(args):
         check_volume_identity(previous.get("persistent_volumes", {}), current)
     elif command == "inspect-compose":
         manifest = json.loads(Path(values[0]).read_text())
-        results, persistent = compose_controls(json.load(sys.stdin), manifest["images"])
+        model = json.load(sys.stdin)
+        results, persistent = compose_controls(model, manifest["images"],
+                                              omitted_create_host_path=compose_bind_default())
         for name, passed in results.items():
             print(f'{"PASS" if passed else "FAIL"}  {name}', file=sys.stderr)
         require(all(results.values()), "Compose security contract failed.")

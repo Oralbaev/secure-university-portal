@@ -28,6 +28,7 @@ jobs:
           UNINET_TEST_COMPOSE: '1'
           UNINET_TEST_BASH: bash
         run: |
+          docker compose version
           bash -n scripts/deploy.sh
           bash -n scripts/gcp/check-monitoring.sh
           python3 -B -m unittest discover -s scripts/gcp -p 'test_*.py'

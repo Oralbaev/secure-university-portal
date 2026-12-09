@@ -5,9 +5,11 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from cloud import validate
-from deployment import COMPOSE_FILES, PERSISTENT_MOUNTS, check_volume_identity, compose_controls, release
+from deployment import (COMPOSE_FILES, PERSISTENT_MOUNTS, check_volume_identity, compose_bind_default,
+                        compose_controls, read_only_bind_without_creation, release)
 
 REPO = "example/portal"
 COMMIT = "a" * 40
@@ -22,15 +24,18 @@ def candidate():
     }}
 
 
-def render_contract():
+def render_contract(override=None):
     root = Path(__file__).resolve().parents[2]
     env = {key: value for key, value in os.environ.items() if not key.startswith("COMPOSE_")}
     env.update(COMPOSE_DISABLE_ENV_FILE="1", DOCKER_GID="984", SERVER_NAME="example.test")
     for name, item in candidate()["images"].items():
         env[name.upper() + "_IMAGE"] = item["reference"]
-    command = ["docker", "compose", "-p", "uninet", *(arg for file in COMPOSE_FILES for arg in ("-f", file)),
-               "config", "--no-env-resolution", "--format", "json"]
-    return json.loads(subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, check=True).stdout)
+    command = ["docker", "compose", "-p", "uninet", *(arg for file in COMPOSE_FILES for arg in ("-f", file))]
+    if override is not None:
+        command.extend(("-f", "-"))
+    command.extend(("config", "--no-env-resolution", "--format", "json"))
+    return json.loads(subprocess.run(command, cwd=root, env=env, input=override, capture_output=True,
+                                     text=True, check=True).stdout)
 
 
 class DeploymentTests(unittest.TestCase):
@@ -49,7 +54,8 @@ class DeploymentTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("UNINET_TEST_COMPOSE"), "Set UNINET_TEST_COMPOSE=1 to render Compose locally.")
     def test_compose_requires_authorized_images_private_networks_and_named_volumes(self):
         config = render_contract()
-        results, volumes = compose_controls(config, candidate()["images"])
+        default = compose_bind_default()
+        results, volumes = compose_controls(config, candidate()["images"], omitted_create_host_path=default)
         self.assertTrue(all(results.values()), results)
         self.assertEqual(volumes["mongo"], "uninet_mongo-data")
         self.assertEqual(volumes["vault"], "uninet_vault-data")
@@ -80,7 +86,44 @@ class DeploymentTests(unittest.TestCase):
             with self.subTest(control=control):
                 changed = copy.deepcopy(config)
                 changed["services"][name][field] = value
-                self.assertFalse(compose_controls(changed, candidate()["images"])[0][control])
+                checks, _ = compose_controls(changed, candidate()["images"], omitted_create_host_path=default)
+                self.assertFalse(checks[control])
+
+    def test_omitted_bind_flag_requires_a_proven_false_default(self):
+        bind = {"type": "bind", "read_only": True}
+        for mount in (bind, dict(bind, bind={})):
+            self.assertTrue(read_only_bind_without_creation(mount, False))
+            self.assertFalse(read_only_bind_without_creation(mount, True))
+            self.assertFalse(read_only_bind_without_creation(mount, None))
+        self.assertTrue(read_only_bind_without_creation(dict(bind, bind={"create_host_path": False}), True))
+        for mount in (dict(bind, bind={"create_host_path": True}), dict(bind, bind={"create_host_path": "false"}),
+                      dict(bind, bind={"create_host_path": None}), dict(bind, bind=None),
+                      dict(bind, read_only=False), dict(bind, type="volume")):
+            self.assertFalse(read_only_bind_without_creation(mount, False))
+
+    def test_bind_probe_rejects_ambiguous_flags(self):
+        rendered = {"services": {"probe": {"volumes": [
+            {"type": "bind", "target": target, "bind": {}}
+            for target in ("/no-create", "/create")
+        ]}}}
+        with patch("deployment.subprocess.run", return_value=subprocess.CompletedProcess(
+                [], 0, stdout=json.dumps(rendered))):
+            with self.assertRaisesRegex(ValueError, "Could not determine how Compose renders bind creation"):
+                compose_bind_default()
+
+    @unittest.skipUnless(os.environ.get("UNINET_TEST_COMPOSE"), "Set UNINET_TEST_COMPOSE=1 to render Compose locally.")
+    def test_rendered_tls_mounts_cannot_create_host_paths(self):
+        default = compose_bind_default()
+        for mount in (
+            "/fixture/waf.crt:/run/secrets/waf.crt:ro",
+            {"type": "bind", "source": "/fixture/waf.crt", "target": "/run/secrets/waf.crt",
+             "read_only": True, "bind": {"create_host_path": True}},
+        ):
+            with self.subTest(mount=mount):
+                override = json.dumps({"services": {"waf": {"volumes": [mount]}}})
+                checks, _ = compose_controls(render_contract(override), candidate()["images"],
+                                             omitted_create_host_path=default)
+                self.assertFalse(checks["Read-only WAF TLS files"])
 
     def test_volume_identity_refuses_mutations_and_supports_legacy_receipts(self):
         volumes = {key: "uninet_" + key for key in PERSISTENT_MOUNTS}
