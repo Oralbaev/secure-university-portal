@@ -93,6 +93,17 @@ jobs:
              $GCP_VM =~ ^[a-z][a-z0-9-]{2,38}[a-z0-9]$ && -n $GCP_SSH_KNOWN_HOSTS ]]
           umask 077
           printf '%s\n' "$GCP_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/uninet-known-hosts"
+          for attempt in {1..9}; do
+            if timeout 20s gcloud --quiet compute instances get-guest-attributes "$GCP_VM" \
+              --project="$GCP_PROJECT" --zone="$GCP_ZONE" --query-path=hostkeys/ >/dev/null 2>&1; then
+              break
+            fi
+            if [[ $attempt -eq 9 ]]; then
+              echo 'Guest Attributes preflight failed. Verify the instance IAM binding and allow it to propagate.' >&2
+              exit 1
+            fi
+            sleep 30
+          done
           gcloud --quiet compute ssh "$GCP_VM" --project="$GCP_PROJECT" --zone="$GCP_ZONE" \
             --tunnel-through-iap --strict-host-key-checking=yes \
             --ssh-key-file="$RUNNER_TEMP/uninet-ssh" --ssh-key-expire-after=5m \

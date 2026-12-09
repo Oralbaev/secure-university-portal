@@ -78,7 +78,18 @@ gcloud iam roles create uninetDeploymentProjectRead --project="$GCP_PROJECT" \
   --permissions=compute.projects.get --stage=GA
 gcloud projects add-iam-policy-binding "$GCP_PROJECT" --member="$MEMBER" \
   --role="projects/$GCP_PROJECT/roles/uninetDeploymentProjectRead" --condition=None
+GCP_DEPLOY_SERVICE_ACCOUNT="$DEPLOY_SA" bash infrastructure/gcp/provision.sh --deployment-iam
 ```
+
+Run the Guest Attributes step as an IAM administrator with the same project,
+region, zone and VM variables used for provisioning. It checks the custom
+role `uninetDeploymentGuestRead` and binds its single permission,
+`compute.instances.getGuestAttributes`, to the deployment account on this VM
+only. The permission's custom-role support is **TESTING**. The workflow checks
+access under WIF before sending the deployment command and allows bounded
+retries for IAM propagation. Google notes that policy changes usually take
+about two minutes and can take seven minutes or longer.
+[IAM propagation](https://cloud.google.com/iam/docs/access-change-propagation)
 
 Set the workflow variables `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_DEPLOY_SERVICE_ACCOUNT` and `GCP_WIF_PROVIDER`. The provider value is `projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER`. Set `GCP_SSH_KNOWN_HOSTS` to the verified public host key under the alias `compute.<instance-numeric-id>`. Verify it with the VM administrator before authorizing the first run. SSH rejects unrecognized host keys.
 
@@ -88,6 +99,7 @@ From a trusted administrator checkout of the approved release on the VM, stage t
 
 ```sh
 sudo install -D -m 0750 scripts/deploy.sh /usr/local/sbin/uninet-deploy
+sudo install -D -m 0750 scripts/gcp/monitor-addresses.py /usr/local/sbin/uninet-monitor-addresses
 sudo install -D -m 0644 scripts/gcp/deployment.py /usr/local/lib/uninet/deployment.py
 sudo install -m 0644 scripts/gcp/{cloud.py,verify-security.py} /usr/local/lib/uninet/
 sudo install -d -m 0750 /opt/uninet/state
@@ -114,6 +126,14 @@ Find the service account's OS Login POSIX username using its approved OS Login p
 <deploy-os-login-user> ALL=(root) NOPASSWD: /usr/local/sbin/uninet-deploy ""
 ```
 
+For the approved human demo operator, add a separate exact sudo rule with
+`visudo`. Keep the deployment identity outside this grant. The helper returns
+only healthy monitoring container addresses and accepts zero arguments.
+
+```text
+<demo-os-login-user> ALL=(root) NOPASSWD: /usr/local/sbin/uninet-monitor-addresses ""
+```
+
 Use Node 22 from the approved operator environment. From /opt/uninet, prepare Vault TLS, initialize once and provision the AppRole through the operator steps in [Secrets Management](./secrets-management.md). Use the same Compose project name, `uninet`, for bootstrap and deployment. Keep initialization material with approved operators and manually unseal after restarts. Use the approved secret store for production credentials.
 
 Before enabling deployment, run the **Production contract** workflow on an isolated Ubuntu runner, review the [infrastructure findings](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/security/INFRASTRUCTURE_REVIEW.md), and validate the staged contract against the verified release artifact as an administrator. The check makes no registry pull and starts no services.
@@ -135,6 +155,64 @@ sudo /usr/local/sbin/uninet-deploy --rollback
 ```
 
 The `cloud` and `host` modes gather separate read-only evidence. Local mode leaves runtime checks blocked without contacting any service. A failed candidate attempts to restore the current verified receipt. Rollback uses the previous verified digest references and refuses changed volume names. The wrapper never deletes volumes. A database migration may need separate recovery from backups.
+
+When Compose readiness fails, the wrapper reports only approved service names,
+state, health and numeric exit code. Use the service identity to guide an
+authorized operator investigation.
+
+## Windows demonstration access
+
+In an elevated editor, verify `%SystemRoot%\System32\drivers\etc\hosts` contains
+`127.0.0.1 uninet.test`. Install the independently verified
+`compute.<instance-id>` host key in `~/.ssh/known_hosts` and retain the existing
+`~/.ssh/uninet-iap` key. Import only the approved public CA certificate in
+Firefox under **Privacy & Security → Certificates → View Certificates →
+Authorities**. Add `uninet.test` to Firefox's DNS-over-HTTPS exceptions and
+ensure any browser proxy bypasses `uninet.test` and `localhost`.
+
+```powershell
+.\scripts\connect-uninet.ps1 -CaFile 'C:\path\to\approved-ca.crt' -OpenBrowser
+```
+
+The script starts IAP on loopback port 2222, uses a short SSH connection for
+address discovery, then holds all four loopback forwards in one SSH session.
+OpenSSH prompts for the passphrase or uses the Windows SSH agent. An OS Login
+key rejection offers explicit consent to register the existing public key for
+24 hours. Restart the script if container addresses change. The app is at
+`https://uninet.test:8443` and Grafana, Prometheus and Alertmanager at localhost
+ports 3000, 9090 and 9093. `-CaFile` supplies trust for the readiness probe
+without changing Windows global certificate trust.
+
+## Live deployment and defense evidence
+
+The operator reported that commit `59ae042bdc5f2f4f639b91a955e61457fd89f83a`
+was deployed to private VM `uninet-portal` in `us-central1-a`. Container Delivery
+run `48409450218` and GCP Deployment run `48416585749` succeeded. The deployed
+release had 14 healthy containers, 12 passing production contract checks and
+13 passing host checks. HTTPS, MongoDB authentication, Vault AppRole, WIF,
+IAP, restricted sudo, monitoring and Telegram passed the operator's checks.
+
+Grafana was OOM-killed twice at 256 MiB. Its cap is now 1 GiB RAM with no extra
+swap and one vCPU. Normal service memory caps sum to 5,568 MiB before host
+overhead and tmpfs, with the security and ops profiles inactive. The caps
+are limits, not reservations. CPU quotas can contend on two vCPUs. Keep the
+e2-standard-2 size for the demonstration and observe peak resource usage.
+The MongoDB authentication incident was resolved with the authenticated URI
+delivered by Vault Agent. The deployment IAM incident was resolved with the
+VM-only Guest Attributes role described above.
+
+| Performed check | Observed result |
+| --- | --- |
+| WAF SQL injection probe | ModSecurity returned HTTP 403. Loki query `{service="waf"} \|= "942"` locates the CRS event. |
+| Five failed logins on a synthetic account | The UNINET auth dashboard showed an increase in `sum(increase(uninet_auth_failures_total[5m]))`. |
+| Synthetic SEV1 incident | `uninet_incidents_open{severity="sev1"}` increased. `UninetOpenCriticalIncidents` fired, Grafana displayed the incident, Alertmanager received it and Telegram delivered the notification. The incident was closed afterward. |
+
+The 403 is a WAF event. The Telegram delivery came from the Prometheus
+incident alert. The deployed demonstration's residual risk applies only to
+the private educational environment. Outstanding infrastructure CVEs remain
+tracked. Vault requires manual unseal after restart, AppRole Secret IDs expire,
+and recovery depends on protecting and backing up recovery material separately
+from the single VM and its disk.
 
 Public access stays disabled. Confirm the real domain, certificate, proxy and WAF with their owner, then review an approved HTTPS-only public entry point separately. Keep API, MongoDB, Vault and monitoring off public ports. Docker port publishing can bypass UFW, so the rollout requires loopback-only proxy binding as well as GCP ingress restrictions.
 

@@ -111,11 +111,15 @@ services:
     restart: unless-stopped
     <<: *hardening
     read_only: true
+    entrypoint: ["/bin/sh", "/uninet/log-entrypoint.sh"]
+    command: ["nginx", "-g", "daemon off;"]
     tmpfs:
       - /tmp:size=32m,mode=1777
       - /var/cache/nginx:size=64m,mode=1777
     volumes:
       - ./docker/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/waf/log-entrypoint.sh:/uninet/log-entrypoint.sh:ro
+      - ./docker/waf/log-filter.awk:/uninet/log-filter.awk:ro
     networks:
       - edge
       - app
@@ -146,6 +150,8 @@ services:
     <<: *hardening
     user: "101:101"
     read_only: true
+    entrypoint: ["/bin/sh", "/uninet/log-entrypoint.sh"]
+    command: ["nginx", "-g", "daemon off;"]
     # The entrypoint regenerates nginx config, TLS certs and ModSecurity setup
     # at startup. Keep those writes on named volumes, and keep all request
     # scratch space on bounded tmpfs.
@@ -164,6 +170,9 @@ services:
       - waf-config:/etc/nginx
       - waf-modsecurity:/etc/modsecurity.d
       - ./docker/waf/crs-exclusions.conf:/opt/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
+      - ./docker/waf/log-entrypoint.sh:/uninet/log-entrypoint.sh:ro
+      - ./docker/waf/log-filter.awk:/uninet/log-filter.awk:ro
+      - ./docker/waf/logging.conf.template:/etc/nginx/templates/conf.d/logging.conf.template:ro
     environment:
       BACKEND: http://web:8080
       SERVER_NAME: ${SERVER_NAME:-localhost}
@@ -186,8 +195,7 @@ services:
       MODSEC_AUDIT_ENGINE: RelevantOnly
       MODSEC_AUDIT_LOG: /dev/stdout
       MODSEC_AUDIT_LOG_FORMAT: JSON
-      # A=header, H=trailer, Z=boundary. No request/response headers or
-      # bodies, so JWTs, passwords and uploaded content stay out of logs.
+      # The stdout filter discards request values and rule match details.
       MODSEC_AUDIT_LOG_PARTS: AHZ
       LOGLEVEL: warn
     networks:
@@ -351,8 +359,9 @@ services:
         condition: service_healthy
       loki:
         condition: service_healthy
-    mem_limit: 256m
-    cpus: "0.50"
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: "1.0"
     pids_limit: 256
     ulimits:
       nofile: 1024

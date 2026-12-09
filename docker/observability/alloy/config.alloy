@@ -35,7 +35,24 @@ loki.source.docker "stack" {
   host       = "tcp://docker-socket-proxy:2375"
   targets    = discovery.relabel.stack.output
   labels     = { job = "docker" }
+  forward_to = [loki.process.stack.receiver]
+}
+
+loki.process "stack" {
   forward_to = [loki.write.default.receiver]
+
+  // Fail closed if a previous app or edge container still writes the old schema.
+  stage.match {
+    selector            = "{service=\"api\"} !~ `^\\{.*\"log_schema\":\"uninet-safe-v1\"`"
+    action              = "drop"
+    drop_counter_reason = "unapproved_api_log_schema"
+  }
+
+  stage.match {
+    selector            = "{service=~\"waf|web\"} !~ `^\\{\"event\":\"(http_access|waf_audit|nginx_startup|nginx_diagnostic)\"`"
+    action              = "drop"
+    drop_counter_reason = "unapproved_nginx_log_schema"
+  }
 }
 
 loki.write "default" {

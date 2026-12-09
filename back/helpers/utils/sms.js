@@ -7,10 +7,10 @@ const logger = require('../observability/logger')
  * is printed to the console, in production the request fails loudly instead
  * of pretending the code was delivered.
  */
-async function sendSms({ phoneNumber }) {
+async function sendSms() {
   if (config.NODE_ENV !== 'production') {
     // Never log the message body: it may contain a one-time code.
-    logger.info({ to: phoneNumber }, '[sms] stub: message not sent')
+    logger.info('[sms] stub: message not sent')
     return
   }
 

@@ -233,6 +233,23 @@ def compose_controls(config, images, *, omitted_create_host_path=None):
     return results, persistent
 
 
+def service_states(raw):
+    if not raw.strip():
+        return []
+    rows = json.loads(raw) if raw.lstrip().startswith("[") else [json.loads(line) for line in raw.splitlines() if line.strip()]
+    output = []
+    for row in rows:
+        service = row.get("Service")
+        if service not in SERVICE_NETWORKS:
+            continue
+        state, health, code = row.get("State"), row.get("Health"), row.get("ExitCode")
+        state = state if state in {"created", "running", "restarting", "removing", "paused", "exited", "dead"} else "unknown"
+        health = health if health in {"starting", "healthy", "unhealthy"} else "unknown"
+        code = code if type(code) is int and 0 <= code <= 255 else "unknown"
+        output.append(f"{service}: state={state} health={health} exit={code}")
+    return sorted(output)
+
+
 def main(args):
     command, *values = args
     if command == "release":
@@ -258,6 +275,8 @@ def main(args):
             print(f'{"PASS" if passed else "FAIL"}  {name}', file=sys.stderr)
         require(all(results.values()), "Compose security contract failed.")
         print(json.dumps(persistent, sort_keys=True))
+    elif command == "service-states":
+        print("\n".join(service_states(sys.stdin.read())) or "No approved service states available.")
     elif command == "settings":
         site = settings(json.loads(Path(values[0]).read_text()))
         print(site["hostname"])

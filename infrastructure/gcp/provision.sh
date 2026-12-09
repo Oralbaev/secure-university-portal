@@ -2,8 +2,8 @@
 set -euo pipefail
 
 mode=${1:---plan}
-if [[ $# -gt 1 || ! $mode =~ ^--(plan|apply)$ ]]; then
-  echo 'Usage: bash infrastructure/gcp/provision.sh [--plan|--apply]' >&2
+if [[ $# -gt 1 || ! $mode =~ ^--(plan|apply|deployment-iam)$ ]]; then
+  echo 'Usage: bash infrastructure/gcp/provision.sh [--plan|--apply|--deployment-iam]' >&2
   exit 2
 fi
 project=${GCP_PROJECT:?Set GCP_PROJECT}
@@ -32,6 +32,9 @@ if not allowed:
 PY
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
+if [[ $mode == --deployment-iam ]]; then
+  exec python3 "$root/scripts/gcp/guest-iam.py" "$project" "$zone" "$vm"
+fi
 owner="uninet-devsecops:$project:$vm"
 vpc="$vm-vpc"
 subnet="$vm-subnet"

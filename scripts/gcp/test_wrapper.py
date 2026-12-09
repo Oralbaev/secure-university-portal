@@ -72,8 +72,12 @@ elif tool == 'docker':
             sys.exit(1)
         (root / 'active.json').write_text(json.dumps(images))
     elif 'ps' in args:
-        assert args[-1] in ('api', 'web')
-        print(args[-1])
+        if '--all' in args:
+            print(json.dumps({"Service":"vault-agent","State":"restarting","Health":"unhealthy","ExitCode":1,
+                              "Command":"SYNTHETIC_PRIVATE_DATA"}))
+        else:
+            assert args[-1] in ('api', 'web')
+            print(args[-1])
     elif args[0] == 'image':
         print('local-id')
     elif args[0] == 'inspect':
@@ -101,6 +105,8 @@ elif tool == 'docker':
             self.assertFalse((base / "trace").exists())
             failed = run(MOCK_FAIL_REF=updated["images"]["backend"]["reference"])
             self.assertEqual(failed.returncode, 1, failed.stderr)
+            self.assertIn("vault-agent: state=restarting health=unhealthy exit=1", failed.stderr)
+            self.assertNotIn("SYNTHETIC_PRIVATE_DATA", failed.stderr)
             self.assertIn("Restored the last verified release.", failed.stderr)
             self.assertEqual(json.loads(current.read_text())["commit"], baseline["commit"])
             self.assertFalse(previous.exists())
