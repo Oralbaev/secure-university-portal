@@ -208,7 +208,7 @@ services:
       start_period: 30s
 
   # ---------------------------------------------------------------------------
-  # Observability (Phase 4). All UI/API bindings are loopback-only; Prometheus
+  # Observability. All UI/API bindings are loopback-only; Prometheus
   # and Grafana reach each other over the dedicated monitoring network.
   # ---------------------------------------------------------------------------
   prometheus:
@@ -231,6 +231,7 @@ services:
     volumes:
       - prometheus-data:/prometheus
       - ./docker/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     networks:
       - monitoring
     depends_on:

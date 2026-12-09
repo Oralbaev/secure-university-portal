@@ -1,4 +1,4 @@
-# Observability stack (Phase 4)
+# Observability stack
 
 The local monitoring tier runs beside the application stack:
 
@@ -36,8 +36,10 @@ Grafana's admin user is `admin`; its password comes from
 | node-exporter | `prom/node-exporter:v1.13.1` | Host CPU, memory and filesystem |
 | docker-socket-proxy | `tecnativa/docker-socket-proxy:3.4` (pinned digest) | Read-only Docker API access for Alloy/cAdvisor |
 
-Alert rules and Alertmanager are intentionally not configured yet. Prometheus
-is scrape-only; Phase 7 can add rules without changing this topology.
+Prometheus loads alerting rules from
+`docker/observability/prometheus/alerts.yml`. Alertmanager is not deployed yet;
+firing rules appear in the Prometheus UI and on the security dashboard. See
+[Alerts](#alerts) below.
 
 ## Hardening
 
@@ -112,9 +114,27 @@ Provisioned automatically from `grafana/dashboards/`:
 | `uninet-containers` | Container CPU/memory/limits/uptime/restarts plus host CPU/memory/disk |
 | `uninet-mongo` | Mongo connection gauge, Mongo container resources, API process health |
 | `uninet-auth` | 401/403 rate, top routes, recent failed requests |
+| `uninet-security` | Active incidents by severity, security events by category, auth-failure rate, API 5xx ratio and incident audit logs |
 
 The auth-failure panels use the API's
-`uninet_auth_failures_total{method,route,status}` counter.
+`uninet_auth_failures_total{method,route,status}` counter. The security dashboard
+also uses `uninet_security_events_total` and `uninet_incidents_open` from the
+incident module.
+
+## Alerts
+
+`prometheus/alerts.yml` defines three rule groups:
+
+| Group | Alerts |
+|---|---|
+| `uninet-availability` | API scrape down, API 5xx ratio above 5%, MongoDB unavailable, container restart |
+| `uninet-security` | Elevated 401/403 rate, open SEV1 incident |
+| `uninet-capacity` | Host root filesystem below 10% free, host memory above 90% |
+
+Rules are visible under Prometheus **Alerts** and are backed by the
+`uninet-security` Grafana dashboard. Alertmanager and Telegram delivery are not
+configured; until they are, an operator must watch the Prometheus UI. The
+response steps are in `docs/INCIDENT_RESPONSE.md`.
 
 ## Operations
 

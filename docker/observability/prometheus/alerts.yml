@@ -1,0 +1,112 @@
+groups:
+  - name: uninet-availability
+    rules:
+      - alert: UninetApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: uninet-api
+        annotations:
+          summary: UNINET API is not scrapeable
+          description: >-
+            Prometheus has failed to scrape the API for two minutes. Follow the
+            availability runbook in docs/INCIDENT_RESPONSE.md.
+
+      - alert: UninetHighErrorRate
+        expr: >-
+          sum(rate(uninet_http_requests_total{job="api",status=~"5.."}[5m]))
+          /
+          sum(rate(uninet_http_requests_total{job="api"}[5m]))
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: uninet-api
+        annotations:
+          summary: UNINET API 5xx ratio above 5 percent
+          description: >-
+            More than five percent of API requests returned 5xx for five
+            minutes. Check API logs in Loki and recent deploys.
+
+      - alert: UninetMongoDown
+        expr: uninet_mongo_up{job="api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: uninet-mongo
+        annotations:
+          summary: UNINET API reports MongoDB unavailable
+          description: >-
+            The API readiness probe and Mongo gauge show no database
+            connection. Check the mongo container and data volume.
+
+      - alert: UninetContainerRestarting
+        expr: changes(container_start_time_seconds{job="cadvisor"}[15m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: uninet-containers
+        annotations:
+          summary: A UNINET container restarted
+          description: >-
+            cAdvisor observed a container start-time change in the last 15
+            minutes. Confirm the restart was planned and inspect its logs.
+
+  - name: uninet-security
+    rules:
+      - alert: UninetAuthFailureSpike
+        expr: sum(rate(uninet_auth_failures_total{job="api"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: uninet-api
+        annotations:
+          summary: Elevated authentication or authorization failures
+          description: >-
+            More than six auth failures per minute for ten minutes. Review the
+            auth dashboard, audit log and source IPs for credential stuffing.
+
+      - alert: UninetOpenCriticalIncidents
+        expr: uninet_incidents_open{severity="sev1"} > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: uninet-api
+        annotations:
+          summary: An open SEV1 incident is recorded
+          description: >-
+            The incident register has at least one active SEV1 incident.
+            Confirm an incident commander and follow the SEV1 runbook.
+
+  - name: uninet-capacity
+    rules:
+      - alert: UninetHostDiskLow
+        expr: >-
+          node_filesystem_avail_bytes{job="node-exporter",mountpoint="/",fstype!~"tmpfs|overlay"}
+          /
+          node_filesystem_size_bytes{job="node-exporter",mountpoint="/",fstype!~"tmpfs|overlay"}
+          < 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: uninet-host
+        annotations:
+          summary: UNINET host root filesystem below 10 percent free
+          description: >-
+            Free disk is low. Prune unused images and check volume growth;
+            never run `docker compose down -v` to free space.
+
+      - alert: UninetHostMemoryHigh
+        expr: >-
+          (1 - node_memory_MemAvailable_bytes{job="node-exporter"}
+          / node_memory_MemTotal_bytes{job="node-exporter"}) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+          service: uninet-host
+        annotations:
+          summary: UNINET host memory above 90 percent
+          description: >-
+            Host memory pressure can cause container restarts. Check
+            per-container usage on the containers dashboard.
