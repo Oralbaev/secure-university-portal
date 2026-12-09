@@ -1,0 +1,88 @@
+# DAST and fuzzing (Phase 5)
+
+This document describes the dynamic testing layer for the local UNINET stack.
+All DAST traffic goes through the WAF edge (`waf:8443` inside the compose
+network, `https://localhost` from the host). The scanner never talks to the
+`api` container directly, and the only data used is the synthetic demo seed.
+
+## Safety boundaries
+
+- Scans target only the local stack. The scripts reject any target whose host
+  is not `waf`, `localhost`, or loopback.
+- ZAP is a compose service behind the `security` profile, so a normal
+  `docker compose up` does not start it.
+- The baseline scan is passive: spider + passive rules, no active attack.
+- The authenticated scan (when enabled) is also passive: JSON login, Bearer
+  header session management, requestor and spider jobs, then passive scan.
+- Raw reports stay in the gitignored `security-reports/` directory. Only
+  sanitized copies are committed under `docs/security/evidence/phase5/`.
+- Demo accounts only. Do not point the scripts at a database containing real
+  student records.
+
+## Profile isolation
+
+```bash
+docker compose config --services                  # zap must not be listed
+docker compose --profile security config --services  # zap must be listed
+```
+
+The ZAP image is pinned by tag and multi-arch digest
+(`zaproxy/zap-stable:2.17.1@sha256:d0fa...`). It runs non-root, read-only, with
+all capabilities dropped, `no-new-privileges`, bounded tmpfs and resource
+limits, and joins only the `edge` network.
+
+## Baseline scan
+
+```bash
+docker compose up -d --wait
+docker compose run --rm \
+  -e NODE_ENV=development -e SEED_ALLOW_REMOTE=1 \
+  api npm run seed:demo
+
+scripts/dast/zap-baseline.sh
+```
+
+The script:
+
+1. checks the stack is reachable at `https://localhost/healthz`;
+2. runs `zap-baseline.py` against `https://waf:8443` (TLS validation is disabled
+   only because the local edge uses a self-signed certificate);
+3. writes raw HTML/JSON to `security-reports/dast/`;
+4. sanitizes both reports into `docs/security/evidence/phase5/`;
+5. fails if any High/Medium alert is not listed in
+   `scripts/dast/zap-triage.json` with a decision and reason.
+
+ZAP exit code `2` means warnings were found; the script accepts it only after
+the High/Medium triage gate passes. Exit codes `1` (FAIL) and `3` (scan error)
+fail the script.
+
+## Sanitization
+
+`scripts/dast/sanitize-report.mjs` redacts JWTs, bearer tokens, cookie header
+values, password/token JSON fields, form password fields and the documented
+demo password. It refuses to write an output file if a likely secret remains.
+The committed evidence also passes a manual grep check before commit.
+
+## Triage
+
+Every High/Medium alert must be either fixed or recorded in
+`scripts/dast/zap-triage.json`. The gate does not support blanket suppression;
+each accepted finding needs a reason and a compensating-control note where
+relevant. See `docs/security/evidence/phase5/TRIAGE.md` for the current scan.
+
+## Results
+
+- Baseline scan: 0 High, 1 accepted Medium, 1 Low, 3 Informational.
+- No un-triaged High/Medium alerts.
+- The one Medium (`10055 CSP: style-src unsafe-inline`) is accepted because Ant
+  Design injects inline styles at runtime. Script execution remains restricted
+  to `'self'`; see the triage file for the full rationale.
+
+## Planned increments
+
+- `fast-check` property tests for validators, file checks, password policy and
+  the grade scale.
+- `scripts/fuzz/fuzz-api.mjs` for malformed, oversized and injection payloads;
+  any `5xx` is a failure.
+- Authenticated passive ZAP scan with JSON login and a Bearer header session
+  replacer.

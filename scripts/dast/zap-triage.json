@@ -1,0 +1,11 @@
+{
+  "description": "Triage decisions for ZAP High/Medium alerts. Every entry must include the ZAP plugin id, the alert name, a decision and a reason. An empty list means the scan has no High/Medium alerts or every such alert has been fixed. See docs/security/DAST_AND_FUZZING.md.",
+  "findings": [
+    {
+      "pluginid": "10055",
+      "name": "CSP: style-src unsafe-inline",
+      "decision": "accepted",
+      "reason": "Ant Design uses CSS-in-JS and injects inline style elements and style attributes at runtime, so style-src 'unsafe-inline' is required for the UI to render. Script execution remains restricted to 'self', object-src is 'none', frame-ancestors is 'none', and the API sends JSON only. Revisit if the frontend moves to static extracted CSS."
+    }
+  ]
+}
