@@ -1,0 +1,97 @@
+name: uninet-vault
+
+x-vault: &vault
+  image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+  entrypoint: ["vault"]
+  user: "100:1000"
+  read_only: true
+  mem_limit: 512m
+  memswap_limit: 512m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [vault]
+  tmpfs: ["/tmp:mode=1777"]
+
+services:
+  vault:
+    <<: *vault
+    command: ["server", "-config=/etc/vault/server.hcl"]
+    environment:
+      VAULT_ADDR: https://vault:8200
+      VAULT_CACERT: /ca/ca.crt
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - ./infrastructure/vault/vault.hcl:/etc/vault/server.hcl:ro
+      - vault-data:/vault/data
+      - vault-audit:/vault/audit
+      - vault-tls:/tls:ro
+      - vault-ca:/ca:ro
+
+  vault-agent:
+    <<: *vault
+    command: ["agent", "-config=/etc/vault/agent.hcl"]
+    depends_on:
+      vault:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-s", "/run/vault/backend.json"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    volumes:
+      - ./infrastructure/vault/agent.hcl:/etc/vault/agent.hcl:ro
+      - ./infrastructure/vault/backend.ctmpl:/etc/vault/backend.ctmpl:ro
+      - vault-ca:/ca:ro
+      - vault-approle:/approle:ro
+      - vault-rendered:/run/vault
+
+  vault-files:
+    build:
+      context: ./infrastructure/vault
+      dockerfile: Dockerfile.ops
+    profiles: [ops]
+    network_mode: none
+    read_only: true
+    entrypoint: ["sh"]
+    volumes:
+      - vault-data:/vault/data
+      - vault-audit:/vault/audit
+      - vault-tls:/tls
+      - vault-ca:/ca
+      - vault-operator:/operator
+      - vault-approle:/approle
+      - ./infrastructure/vault/tls.sh:/setup-tls.sh:ro
+
+  vault-admin:
+    <<: *vault
+    profiles: [ops]
+    user: "0:0"
+    entrypoint: ["sh"]
+    environment:
+      VAULT_ADDR: https://vault:8200
+      VAULT_CACERT: /ca/ca.crt
+    volumes:
+      - vault-operator:/operator
+      - vault-ca:/ca:ro
+
+networks:
+  vault:
+    internal: true
+
+volumes:
+  vault-data:
+  vault-audit:
+  vault-tls:
+  vault-ca:
+  vault-operator:
+  vault-approle:
+  vault-rendered:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=100,gid=1000,mode=0770,nosuid,nodev,noexec"

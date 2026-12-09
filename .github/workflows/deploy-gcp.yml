@@ -1,0 +1,100 @@
+name: Deploy verified release to GCP
+
+on:
+  workflow_dispatch:
+    inputs:
+      delivery_run_id:
+        description: Successful Container delivery run ID for the current main commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uninet-gcp-production
+  cancel-in-progress: false
+
+jobs:
+  verify-release:
+    name: Verify protected main delivery
+    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GCP_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact_id: ${{ steps.run.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Verify exact source SHA, mandatory jobs and release artifact
+        id: run
+        env:
+          DELIVERY_RUN_ID: ${{ inputs.delivery_run_id }}
+          RELEASE_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/gcp/release-run.cjs
+
+  deploy:
+    name: Deploy immutable images through IAP
+    needs: verify-release
+    if: ${{ success() && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GCP_DEPLOY_ENABLED == 'true' }}
+    environment: gcp-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.verify-release.outputs.artifact_id }}
+          run-id: ${{ inputs.delivery_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/release
+      - name: Validate downloaded release before cloud authentication
+        run: |
+          python3 - "$RUNNER_TEMP/release/release.json" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/gcp")
+          from deployment import release
+          try:
+              manifest = release(json.loads(Path(sys.argv[1]).read_text()), os.environ["GITHUB_REPOSITORY"].lower())
+              if manifest["commit"] != os.environ["GITHUB_SHA"]:
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, TypeError, AttributeError):
+              sys.exit("Invalid release manifest for this commit.")
+          Path(sys.argv[1]).write_text(json.dumps(manifest))
+          PY
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Send manifest to the approved host wrapper
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+          GCP_ZONE: ${{ vars.GCP_ZONE }}
+          GCP_VM: ${{ vars.GCP_VM }}
+          GCP_SSH_KNOWN_HOSTS: ${{ vars.GCP_SSH_KNOWN_HOSTS }}
+        run: |
+          [[ $GCP_PROJECT =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ && $GCP_ZONE =~ ^[a-z0-9-]+$ &&
+             $GCP_VM =~ ^[a-z][a-z0-9-]{2,38}[a-z0-9]$ && -n $GCP_SSH_KNOWN_HOSTS ]]
+          umask 077
+          printf '%s\n' "$GCP_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/uninet-known-hosts"
+          gcloud --quiet compute ssh "$GCP_VM" --project="$GCP_PROJECT" --zone="$GCP_ZONE" \
+            --tunnel-through-iap --strict-host-key-checking=yes \
+            --ssh-key-file="$RUNNER_TEMP/uninet-ssh" --ssh-key-expire-after=5m \
+            --ssh-flag="-oUserKnownHostsFile=$RUNNER_TEMP/uninet-known-hosts" \
+            --command='sudo -n /usr/local/sbin/uninet-deploy' < "$RUNNER_TEMP/release/release.json"

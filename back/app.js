@@ -10,6 +10,7 @@ const { securityHeaders } = require('./helpers/middlewares/security')
 const logger = require('./helpers/observability/logger')
 const { metricsMiddleware } = require('./helpers/observability/metrics')
 const healthRouter = require('./helpers/observability/health')
+const vaultReady = require('./helpers/observability/vault-readiness')
 
 require('./models')
 require('./config/passport')(passport)
@@ -43,6 +44,13 @@ app.use(securityHeaders)
 app.use(healthRouter)
 app.use(passport.initialize())
 app.use(cors({ origin: config.CORS_ORIGINS }))
+
+if (config.VAULT_READY_FILE) {
+  app.use('/api', (req, res, next) => {
+    if (vaultReady(config.VAULT_READY_FILE)) return next()
+    return res.status(503).json({ status: 'unavailable' })
+  })
+}
 
 // Ordinary API JSON is small; file uploads use multipart, not JSON.
 app.use(express.json({ limit: config.JSON_BODY_LIMIT }))

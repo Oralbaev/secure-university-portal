@@ -566,7 +566,7 @@ async function main() {
       fail(
         `Login failed (status ${auth.status || 'n/a'}). Seed demo data with ` +
           '`docker compose run --rm -e NODE_ENV=development -e SEED_ALLOW_REMOTE=1 ' +
-          'api npm run seed:demo` or omit --require-auth.'
+          'api node scripts/seed-demo.js` or omit --require-auth.'
       )
     }
     token = auth.token

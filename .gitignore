@@ -435,5 +435,12 @@ FodyWeavers.xsd
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
 
-# Local security scan output
+# Generated security reports
 /security-reports/
+
+# Local Vault operator files
+/.vault-runtime/
+
+# Short-lived GitHub OIDC credentials and local Python caches
+gha-creds-*.json
+__pycache__/

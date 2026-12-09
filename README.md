@@ -55,7 +55,7 @@ cp .env.example .env          # optional; local defaults are safe for dev
 docker compose up -d --build  # wait until all services are healthy
 docker compose run --rm \
   -e NODE_ENV=development -e SEED_ALLOW_REMOTE=1 \
-  api npm run seed:demo
+  api node scripts/seed-demo.js
 ```
 
 Open <https://localhost> and sign in as `demo-admin` / `DemoPass123!`.

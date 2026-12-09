@@ -1,25 +1,40 @@
 const path = require('path')
 
-require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') })
+const readVaultSecrets = require('./vault-secrets')
+
+if (process.env.SECRETS_PROVIDER !== 'vault') {
+  require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') })
+}
+
+const SECRETS_PROVIDER = process.env.SECRETS_PROVIDER || 'env'
+if (SECRETS_PROVIDER !== 'env' && SECRETS_PROVIDER !== 'vault') {
+  throw new Error('SECRETS_PROVIDER must be env or vault.')
+}
+
+const secrets = SECRETS_PROVIDER === 'vault'
+  ? readVaultSecrets(process.env.VAULT_SECRETS_FILE || '/run/vault/backend.json')
+  : process.env
 
 const config = {
-  SECRET_KEY: process.env.SECRET_KEY,
+  SECRETS_PROVIDER,
+  VAULT_READY_FILE: SECRETS_PROVIDER === 'vault' ? process.env.VAULT_READY_FILE : undefined,
+  SECRET_KEY: secrets.SECRET_KEY,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,
-  ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+  ADMIN_PASSWORD: secrets.ADMIN_PASSWORD,
   ADMIN_EMAIL: process.env.ADMIN_EMAIL,
-  MONGO_DB_URL: process.env.MONGO_DB_URL,
+  MONGO_DB_URL: secrets.MONGO_DB_URL,
   NODE_ENV: process.env.NODE_ENV,
   PORT: process.env.PORT,
   LOG_LEVEL: process.env.LOG_LEVEL,
   CORS_ORIGINS: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim()),
-  TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+  TELEGRAM_BOT_TOKEN: secrets.TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
   PS_CLOUD_URL: process.env.PS_CLOUD_URL,
-  PS_CLOUD_ACCESS_KEY: process.env.PS_CLOUD_ACCESS_KEY,
-  PS_CLOUD_SECRET_KEY: process.env.PS_CLOUD_SECRET_KEY,
+  PS_CLOUD_ACCESS_KEY: secrets.PS_CLOUD_ACCESS_KEY,
+  PS_CLOUD_SECRET_KEY: secrets.PS_CLOUD_SECRET_KEY,
   TEMP_FILES_DIR: process.env.TEMP_FILES_DIR,
   // Private storage for student file uploads. Never served statically.
   UPLOAD_DIR: path.resolve(

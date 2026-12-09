@@ -23,6 +23,8 @@ Loki and Alertmanager publish on loopback only:
 
 Grafana's admin user is `admin`; its password comes from
 `GRAFANA_ADMIN_PASSWORD` (default `change-me-local` for local dev).
+The Vault production override uses protected files for Grafana and Telegram
+instead. See the [production setup](../../developer-hub/secrets-management.md#run-with-the-hardened-stack).
 
 ## Components
 
@@ -141,27 +143,19 @@ Telegram messages for firing and resolved alerts. The response steps are in
 
 ### Telegram delivery
 
-Set real values in the gitignored `.env`:
+Use the [Vault production override](../../developer-hub/secrets-management.md#run-with-the-hardened-stack)
+with protected `telegram-token` and `telegram-chat` files. Use a private chat
+and keep credentials and student data out of alert annotations. Recreate
+Alertmanager with the production Compose files after replacing its secret files.
 
-```dotenv
-TELEGRAM_BOT_TOKEN=<token from @BotFather>
-TELEGRAM_CHAT_ID=<chat id, negative for a group>
-```
-
-The same variables are used by the optional production error notification. Use
-a private chat, and never put tokens, passwords, connection strings or student
-data in alert annotations.
-
-Without real values the stack still starts: Alertmanager uses harmless
-placeholders and delivery fails only when an alert fires. Recreate it after
-changing `.env`:
+The local stack keeps its synthetic defaults. Check Alertmanager without a
+Telegram connection:
 
 ```bash
-docker compose up -d --force-recreate alertmanager
 curl -s http://127.0.0.1:9093/-/healthy
 ```
 
-Send a short-lived test alert without stopping any service:
+In an approved notification environment, send a short-lived test alert:
 
 ```bash
 python3 - <<'PY'

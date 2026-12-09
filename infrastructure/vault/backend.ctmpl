@@ -1,0 +1,3 @@
+{{- with secret "secret/data/university-portal/backend" -}}
+{{ .Data.data | toJSON }}
+{{- end -}}
