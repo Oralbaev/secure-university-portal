@@ -31,11 +31,12 @@ jobs:
       - name: Build and archive exact source image
         id: build
         run: |
-          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports" "$RUNNER_TEMP/trivy-json" "$RUNNER_TEMP/trivy-cache"
+          install -d -m 0700 "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports" "$RUNNER_TEMP/trivy-json" "$RUNNER_TEMP/trivy-cache"
           node scripts/delivery/images.cjs context "$COMPONENT" "$RUNNER_TEMP/context.tar"
           if [ "$COMPONENT" = frontend ]; then
-            mkdir -p "$RUNNER_TEMP/npm-input"
+            install -d -m 0700 "$RUNNER_TEMP/npm-input"
             tar -xf "$RUNNER_TEMP/context.tar" -C "$RUNNER_TEMP/npm-input" package.json package-lock.json
+            chmod 0600 "$RUNNER_TEMP/npm-input/package.json" "$RUNNER_TEMP/npm-input/package-lock.json"
           fi
           image="uninet-$COMPONENT:$GITHUB_SHA"
           docker build --provenance=false --sbom=false --file Dockerfile --tag "$image" \
@@ -43,13 +44,14 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             - < "$RUNNER_TEMP/context.tar"
           docker image save --output "$RUNNER_TEMP/image/image.tar" "$image"
+          chmod 0600 "$RUNNER_TEMP/image/image.tar"
       - name: Scan the saved archive and enforce the vulnerability gate
         run: |
           archive="$RUNNER_TEMP/image/image.tar"
           result="$RUNNER_TEMP/trivy-json/trivy.json"
           image_id=$(node scripts/delivery/images.cjs config-id "$archive")
           status=0
-          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
             --mount "type=bind,source=$archive,target=/scan/image.tar,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/trivy-json,target=/results" \
             --mount "type=bind,source=$RUNNER_TEMP/trivy-cache,target=/cache" \
@@ -64,7 +66,7 @@ jobs:
         if: ${{ !cancelled() && matrix.component == 'frontend' && steps.build.outcome == 'success' }}
         run: |
           status=0
-          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
             --mount "type=bind,source=$RUNNER_TEMP/npm-input,target=/input,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/trivy-json,target=/results" \
             --mount "type=bind,source=$RUNNER_TEMP/trivy-cache,target=/cache" \
@@ -74,13 +76,13 @@ jobs:
       - name: Generate CycloneDX SBOM from the same archive
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
             --mount "type=bind,source=$RUNNER_TEMP/image/image.tar,target=/scan/image.tar,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/reports,target=/results" \
             "$TRIVY_IMAGE" image --input /scan/image.tar --format cyclonedx --offline-scan \
             --no-progress --timeout 5m --output "/results/sbom-$COMPONENT.cdx.json"
           if [ "$COMPONENT" = frontend ]; then
-            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
               --mount "type=bind,source=$RUNNER_TEMP/npm-input,target=/input,readonly" \
               --mount "type=bind,source=$RUNNER_TEMP/reports,target=/results" \
               "$TRIVY_IMAGE" fs --format cyclonedx --offline-scan --no-progress \

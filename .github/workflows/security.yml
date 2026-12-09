@@ -73,16 +73,21 @@ jobs:
   sast:
     name: Semgrep Community Edition
     runs-on: ubuntu-latest
-    container:
-      image: semgrep/semgrep:1.179.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Scan with Semgrep
         run: |
-          mkdir -p "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+          install -d -m 0700 "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
           status=0
-          semgrep scan --config auto --error --json --output "$RUNNER_TEMP/security-raw/sast.json" \
-            --sarif-output "$RUNNER_TEMP/security-raw/sast.sarif" || status=$?
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/src,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/security-raw,target=/reports" \
+            --workdir /src --entrypoint semgrep semgrep/semgrep:1.179.0 \
+            scan --config auto --error --json --output /reports/sast.json \
+            --sarif-output /reports/sast.sarif || status=$?
           printf '{"exitCode":%s,"finishedAt":"%s"}\n' "$status" "$(date -u +%FT%TZ)" > "$RUNNER_TEMP/security-input/sast.status.json"
           exit "$status"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
