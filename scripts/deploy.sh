@@ -22,8 +22,9 @@ validator=/usr/local/lib/uninet/deployment.py
 compose=(docker compose --project-name uninet --project-directory "$root" -f "$root/compose.yml" -f "$root/docker-compose.vault.yml")
 
 for required in "$root/compose.yml" "$root/docker-compose.vault.yml" "$site" "$validator"; do
-  if [[ ! -f $required || -L $required || $(stat -c %u "$required") != 0 ||
-        $((8#$(stat -c %a "$required") & 8#022)) -ne 0 ]]; then
+  if [[ ! -f $required || -L $required || $(stat -c %u "$required") != 0 ]] ||
+     ! mode=$(stat -c %a "$required") ||
+     [[ ! $mode =~ ^[0-7]{1,4}$ || $((0$mode & 022)) -ne 0 ]]; then
     echo 'BLOCKED: trusted Compose, Vault or deployment files are missing or writable by non-root users.' >&2
     exit 2
   fi

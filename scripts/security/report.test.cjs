@@ -141,6 +141,32 @@ test('zero findings with partial parsing still report incomplete coverage', (t) 
   }
 });
 
+test('SARIF retains existing Semgrep suppressions and compares only active findings', (t) => {
+  const files = fixture(t);
+  files.sast([semgrep()]);
+  for (const id of auditIds) files.audit(id);
+  const sarif = JSON.parse(fs.readFileSync(path.join(files.raw, 'sast.sarif'), 'utf8'));
+  const [result] = sarif.runs[0].results;
+  files.write(files.raw, 'sast.json', { version: '1.179.0', results: [], errors: [] });
+  files.status('sast', 0);
+
+  result.suppressions = [{ kind: 'inSource' }];
+  files.write(files.raw, 'sast.sarif', sarif);
+  prepare('sast', files.raw, files.input);
+  const report = files.build();
+  assert.equal(report.gate, 'Passed');
+  assert.equal(report.incomplete, false);
+  const artifact = JSON.parse(fs.readFileSync(path.join(files.output, 'sast.sarif'), 'utf8'));
+  assert.deepEqual(artifact.runs[0].results[0].suppressions, [{ kind: 'inSource' }]);
+
+  result.suppressions[0].status = 'rejected';
+  files.write(files.raw, 'sast.sarif', sarif);
+  prepare('sast', files.raw, files.input);
+  const mismatch = files.build();
+  assert.equal(mismatch.incomplete, true);
+  assert.match(mismatch.results[0].issues.join(), /Semgrep JSON and SARIF finding counts differ/);
+});
+
 test('mismatched gate status, absent SARIF and invalid audit totals cannot pass', (t) => {
   const files = fixture(t);
   files.sast([semgrep()], [], 0);

@@ -82,6 +82,12 @@ function cleanSemgrep(data) {
   };
 }
 
+function isSemgrepSuppressed(result) {
+  const { suppressions } = result;
+  return Array.isArray(suppressions) && suppressions.length === 1 && object(suppressions[0]) &&
+    suppressions[0].kind === 'inSource' && Object.keys(suppressions[0]).length === 1;
+}
+
 function cleanSarif(data) {
   if (data?.version !== '2.1.0' || !Array.isArray(data.runs) || !data.runs.length ||
       !data.runs.every((run) => string(run?.tool?.driver?.name) && Array.isArray(run.results) &&
@@ -94,9 +100,11 @@ function cleanSarif(data) {
     version: data.version,
     runs: data.runs.map(({ tool, results }) => ({
       tool: { driver: { name: tool.driver.name, version: string(tool.driver.version) || undefined } },
-      results: results.map(({ ruleId, level, message, locations }) => ({
+      results: results.map(({ ruleId, level, message, locations, suppressions }) => ({
         ruleId,
         level: ['none', 'note', 'warning', 'error'].includes(level) ? level : undefined,
+        // Semgrep omits existing in-source suppressions from JSON but lists them in SARIF.
+        suppressions: isSemgrepSuppressed({ suppressions }) ? [{ kind: 'inSource' }] : undefined,
         message: { text: message.text },
         locations: locations.map(({ physicalLocation }) => ({
           physicalLocation: {
@@ -214,7 +222,8 @@ function readScan(scan, inputDir, outputDir) {
       issues.push('Semgrep diagnostic: ' + diagnostic.type + location);
     }
   }
-  if (isSast && json && sarif && sarif.runs.reduce((total, run) => total + run.results.length, 0) !== findings.length) {
+  if (isSast && json && sarif && sarif.runs.flatMap((run) => run.results)
+    .filter((result) => !isSemgrepSuppressed(result)).length !== findings.length) {
     issues.push('Semgrep JSON and SARIF finding counts differ.');
   }
   if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255 || !Number.isFinite(Date.parse(finishedAt))) {
