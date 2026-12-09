@@ -60,7 +60,9 @@ jobs:
           exit "$status"
       - name: Prepare dependency report
         if: ${{ !cancelled() }}
-        run: node ../scripts/security/report.cjs prepare sca-${{ matrix.component }} "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
+        env:
+          REPORT_ID: sca-${{ matrix.component }}
+        run: node ../scripts/security/report.cjs prepare "$REPORT_ID" "$RUNNER_TEMP/security-raw" "$RUNNER_TEMP/security-input"
       - name: Upload dependency report input
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -42,6 +42,19 @@ function safeUrl(value) {
   return '';
 }
 
+function cleanSemgrepDiagnostic(error) {
+  const type = Array.isArray(error?.type) ? error.type[0] : error?.type;
+  const file = string(error?.path);
+  const start = error?.line ?? error?.spans?.[0]?.start?.line;
+  const repositoryPath = /^[\w.-]+(?:\/[\w.-]+)*$/.test(file) &&
+    !file.split('/').some((part) => part === '.' || part === '..');
+  return {
+    type: typeof type === 'string' && /^[A-Za-z][A-Za-z ]{0,63}$/.test(type) ? type : 'Scanner diagnostic',
+    path: repositoryPath ? file : undefined,
+    line: line(start) ? start : undefined,
+  };
+}
+
 function cleanSemgrep(data) {
   if (!object(data) || !Array.isArray(data.errors) || !Array.isArray(data.results) ||
       !data.results.every((result) => object(result) && string(result.check_id) &&
@@ -49,8 +62,8 @@ function cleanSemgrep(data) {
 
   return {
     version: string(data.version),
-    // Keep error types and finding metadata, without source snippets or matched values.
-    errors: data.errors.map((error) => ({ type: string(error?.type) || 'Scanner diagnostic' })),
+    // Keep diagnostic locations and finding metadata, without snippets or matched values.
+    errors: data.errors.map(cleanSemgrepDiagnostic),
     results: data.results.map(({ check_id, path: file, start, extra }) => ({
       check_id, path: file, start: { line: start.line },
       extra: {
@@ -195,7 +208,12 @@ function readScan(scan, inputDir, outputDir) {
   const isSast = scan.scanner === 'SAST';
   const findings = !json || json.error ? [] : (isSast ? sastFindings(json) : auditFindings(json));
   const shouldBlock = isSast ? findings.length > 0 : findings.some(({ severity }) => ['Critical', 'High'].includes(severity));
-  if (isSast && json?.errors.length) issues.push('Semgrep reported scanner diagnostics.');
+  if (isSast && json) {
+    for (const diagnostic of json.errors) {
+      const location = diagnostic.path ? ' at ' + diagnostic.path + (diagnostic.line ? ':' + diagnostic.line : '') : '';
+      issues.push('Semgrep diagnostic: ' + diagnostic.type + location);
+    }
+  }
   if (isSast && json && sarif && sarif.runs.reduce((total, run) => total + run.results.length, 0) !== findings.length) {
     issues.push('Semgrep JSON and SARIF finding counts differ.');
   }
@@ -264,6 +282,8 @@ function summary(data) {
     .replace(/[^a-zA-Z0-9 _./:-]/g, (character) => '&#' + character.charCodeAt(0) + ';');
   const top = data.results.flatMap(({ findings }) => findings)
     .sort((a, b) => severities.indexOf(a.severity) - severities.indexOf(b.severity)).slice(0, 3);
+  const diagnostics = data.results.find(({ id }) => id === 'sast')?.issues
+    .filter((issue) => issue.startsWith('Semgrep diagnostic:')) ?? [];
   return [
     '## Security gate: ' + data.gate + (data.incomplete ? ' · incomplete data' : ''),
     '',
@@ -273,6 +293,8 @@ function summary(data) {
       '| ' + [label, state, gate, ...severities.map((level) => count(findings, level))].join(' | ') + ' |'),
     '',
     ...(data.secret ? ['Secret scan job: **' + data.secret + '**.'] : []),
+    ...(diagnostics.length ? ['', '**Semgrep diagnostics (' + diagnostics.length + ')**',
+      ...diagnostics.slice(0, 5).map((issue) => '- ' + escape(issue))] : []),
     ...(top.length ? ['', '**Prioritize**', ...top.map(({ severity, title, location }) =>
       '- ' + severity + ' · ' + escape(title) + ' · ' + escape(location))] : []),
     '',

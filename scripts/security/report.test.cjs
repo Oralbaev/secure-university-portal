@@ -120,6 +120,27 @@ test('missing, malformed, and failed scanner outputs stay distinct', (t) => {
   assert.doesNotMatch(fs.readFileSync(path.join(files.output, 'sca-developer-hub.json'), 'utf8'), /private registry/);
 });
 
+test('zero findings with partial parsing still report incomplete coverage', (t) => {
+  const files = fixture(t);
+  const span = { file: 'scripts/example.sh', start: { line: 12 }, end: { line: 15 } };
+  files.sast([], [
+    { type: ['PartialParsing', [span]], spans: [span], path: span.file, message: 'raw source omitted' },
+    { type: 'Syntax error', path: '/private/path.sh', message: 'raw source omitted' },
+  ]);
+  for (const id of auditIds) files.audit(id);
+  const report = files.build({ SAST_JOB_RESULT: 'success', SCA_JOB_RESULT: 'success', SECRET_JOB_RESULT: 'success' });
+  assert.equal(report.gate, 'Incomplete');
+  assert.equal(report.incomplete, true);
+  assert.deepEqual(report.results[0].issues, [
+    'Semgrep diagnostic: PartialParsing at scripts/example.sh:12',
+    'Semgrep diagnostic: Syntax error',
+  ]);
+  assert.match(report.markdown, /PartialParsing at scripts\/example\.sh:12/);
+  for (const name of ['index.html', 'summary.md', 'sast.json']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(files.output, name), 'utf8'), /raw source omitted|private\/path/);
+  }
+});
+
 test('mismatched gate status, absent SARIF and invalid audit totals cannot pass', (t) => {
   const files = fixture(t);
   files.sast([semgrep()], [], 0);

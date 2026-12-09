@@ -19,8 +19,7 @@ COPY --chown=node:node . .
 
 # Uploaded student files live on a mounted volume. Creating the directory in
 # the image fixes its ownership when Docker initializes an empty volume.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
-    && mkdir -p /data/uploads && chown -R node:node /data/uploads
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx && mkdir -p /data/uploads && chown -R node:node /data/uploads
 
 USER node
 EXPOSE 5001
