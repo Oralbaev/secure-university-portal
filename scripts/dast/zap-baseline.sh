@@ -4,7 +4,7 @@
 #
 # The scan is passive: it spiders the target and checks responses/headers. Raw
 # reports stay in the gitignored security-reports/dast/ directory. Sanitized
-# HTML+JSON copies are written to docs/security/evidence/phase5/ and must pass
+# HTML+JSON copies are written to docs/security/evidence/dast/ and must pass
 # the High/Medium triage gate.
 #
 # Usage:
@@ -22,7 +22,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 RAW_DIR="${ZAP_RAW_DIR:-security-reports/dast}"
-EVIDENCE_DIR="${ZAP_EVIDENCE_DIR:-docs/security/evidence/phase5}"
+EVIDENCE_DIR="${ZAP_EVIDENCE_DIR:-docs/security/evidence/dast}"
 TARGET="${ZAP_TARGET:-https://waf:8443}"
 EDGE_URL="${ZAP_EDGE_URL:-https://localhost}"
 SPIDER_MINUTES="${ZAP_SPIDER_MINUTES:-2}"

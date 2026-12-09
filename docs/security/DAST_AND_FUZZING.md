@@ -1,4 +1,4 @@
-# DAST and fuzzing (Phase 5)
+# DAST and fuzzing
 
 This document describes the dynamic testing layer for the local UNINET stack.
 All DAST traffic goes through the WAF edge (`waf:8443` inside the compose
@@ -15,7 +15,7 @@ network, `https://localhost` from the host). The scanner never talks to the
 - The authenticated scan (when enabled) is also passive: JSON login, Bearer
   header session management, requestor and spider jobs, then passive scan.
 - Raw reports stay in the gitignored `security-reports/` directory. Only
-  sanitized copies are committed under `docs/security/evidence/phase5/`.
+  sanitized copies are committed under `docs/security/evidence/dast/`.
 - Demo accounts only. Do not point the scripts at a database containing real
   student records.
 
@@ -48,7 +48,7 @@ The script:
 2. runs `zap-baseline.py` against `https://waf:8443` (TLS validation is disabled
    only because the local edge uses a self-signed certificate);
 3. writes raw HTML/JSON to `security-reports/dast/`;
-4. sanitizes both reports into `docs/security/evidence/phase5/`;
+4. sanitizes both reports into `docs/security/evidence/dast/`;
 5. fails if any High/Medium alert is not listed in
    `scripts/dast/zap-triage.json` with a decision and reason.
 
@@ -91,7 +91,7 @@ The committed evidence also passes a manual grep check before commit.
 Every High/Medium alert must be either fixed or recorded in
 `scripts/dast/zap-triage.json`. The gate does not support blanket suppression;
 each accepted finding needs a reason and a compensating-control note where
-relevant. See `docs/security/evidence/phase5/TRIAGE.md` for the current scan.
+relevant. See `docs/security/evidence/dast/TRIAGE.md` for the current scan.
 
 ## Results
 
@@ -131,7 +131,7 @@ node scripts/fuzz/fuzz-api.mjs \
   --base-url https://localhost \
   --require-auth \
   --report security-reports/fuzz/fuzz-report.json \
-  --evidence docs/security/evidence/phase5/fuzz-summary.json
+  --evidence docs/security/evidence/dast/fuzz-summary.json
 ```
 
 The fuzzer logs in with the synthetic demo student, then sends malformed,
@@ -159,7 +159,7 @@ failures**. Status distribution:
 - ZAP baseline and authenticated scans: no un-triaged High/Medium alerts.
 - Fuzzer: zero `5xx` and zero transport failures.
 - Sanitized HTML/JSON evidence is committed under
-  `docs/security/evidence/phase5/`; raw reports stay gitignored.
+  `docs/security/evidence/dast/`; raw reports stay gitignored.
 - Demo data only; no real student records or secrets are used.
 - `docker compose config --services` does not include `zap`; only the
   `security` profile does.

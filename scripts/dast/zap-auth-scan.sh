@@ -22,7 +22,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 RAW_DIR="${ZAP_RAW_DIR:-security-reports/dast}"
-EVIDENCE_DIR="${ZAP_EVIDENCE_DIR:-docs/security/evidence/phase5}"
+EVIDENCE_DIR="${ZAP_EVIDENCE_DIR:-docs/security/evidence/dast}"
 TARGET="${ZAP_TARGET:-https://waf:8443}"
 EDGE_URL="${ZAP_EDGE_URL:-https://localhost}"
 

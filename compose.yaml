@@ -522,7 +522,7 @@ services:
       start_period: 10s
 
   # ---------------------------------------------------------------------------
-  # DAST (Phase 5). Profile-gated: normal `docker compose up` never starts it.
+  # DAST. Profile-gated: normal `docker compose up` never starts it.
   # ZAP joins only the edge network and scans the stack through the WAF, not
   # the API container. Raw reports land in the gitignored security-reports/
   # directory; sanitized evidence is committed under docs/security/evidence/.

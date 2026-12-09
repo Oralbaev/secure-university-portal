@@ -1,4 +1,4 @@
-# Phase 5 DAST triage — ZAP baseline + authenticated scan
+# DAST triage — ZAP baseline + authenticated scan
 
 - Scan date: 2026-12-09
 - Target: `https://waf:8443` (through the WAF edge; not the API container)
