@@ -56,6 +56,29 @@ ZAP exit code `2` means warnings were found; the script accepts it only after
 the High/Medium triage gate passes. Exit codes `1` (FAIL) and `3` (scan error)
 fail the script.
 
+## Authenticated passive scan
+
+```bash
+scripts/dast/zap-auth-scan.sh
+```
+
+`scripts/dast/zap-auth-plan.yaml` uses the ZAP Automation Framework with:
+
+- JSON authentication against `/api/users/login` (`loginRequestUrl`,
+  `loginRequestBody` with `{%username%}` / `{%password%}`);
+- response verification against `"status":"success"`;
+- header-based session management:
+  `Authorization: Bearer {%json:token%}`;
+- a `requestor` job for `/api/users/me`, `/api/courses`, `/api/grades/me`,
+  `/api/files/me`, `/api/messages/inbox` and `/api/schedule/me`;
+- spider + passive scan + HTML/JSON reports. There is no active scan, so demo
+  records are not mutated.
+
+The demo credentials are supplied through `ZAP_AUTH_USERNAME` /
+`ZAP_AUTH_PASSWORD` (compose defaults are the documented demo student). A
+recent `auth.login` audit record from the ZAP container confirmed that the JSON
+login and Bearer session replacer worked.
+
 ## Sanitization
 
 `scripts/dast/sanitize-report.mjs` redacts JWTs, bearer tokens, cookie header
@@ -73,10 +96,13 @@ relevant. See `docs/security/evidence/phase5/TRIAGE.md` for the current scan.
 ## Results
 
 - Baseline scan: 0 High, 1 accepted Medium, 1 Low, 3 Informational.
-- No un-triaged High/Medium alerts.
+- Authenticated passive scan: 0 High, 1 accepted Medium, 1 Low, 4
+  Informational.
+- No un-triaged High/Medium alerts in either scan.
 - The one Medium (`10055 CSP: style-src unsafe-inline`) is accepted because Ant
   Design injects inline styles at runtime. Script execution remains restricted
   to `'self'`; see the triage file for the full rationale.
+- Fuzzer: 47 scenarios, 0 `5xx`, 0 transport failures.
 
 ## Property-based tests
 
@@ -128,7 +154,12 @@ Current result: **47 scenarios, 47 pass, 0 server errors, 0 transport
 failures**. Status distribution:
 `200×7, 204×1, 400×17, 401×6, 403×11, 404×2, 405×1, 413×1, 415×1`.
 
-## Planned increments
+## Acceptance summary
 
-- Authenticated passive ZAP scan with JSON login and a Bearer header session
-  replacer.
+- ZAP baseline and authenticated scans: no un-triaged High/Medium alerts.
+- Fuzzer: zero `5xx` and zero transport failures.
+- Sanitized HTML/JSON evidence is committed under
+  `docs/security/evidence/phase5/`; raw reports stay gitignored.
+- Demo data only; no real student records or secrets are used.
+- `docker compose config --services` does not include `zap`; only the
+  `security` profile does.

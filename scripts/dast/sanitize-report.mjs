@@ -53,6 +53,10 @@ for (const [pattern, replacement] of REDACTIONS) {
   sanitized = sanitized.replace(pattern, replacement)
 }
 
+// Keep generated evidence free of trailing whitespace (ZAP templates emit
+// indentation after separators) and end the file with one newline.
+sanitized = sanitized.replace(/[ \t]+$/gm, '').replace(/\n+$/, '\n')
+
 const leaks = FORBIDDEN_OUTPUT.filter(([, pattern]) => pattern.test(sanitized)).map(
   ([name]) => name
 )

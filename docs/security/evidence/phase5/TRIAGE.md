@@ -1,12 +1,15 @@
-# Phase 5 DAST triage — ZAP baseline
+# Phase 5 DAST triage — ZAP baseline + authenticated scan
 
 - Scan date: 2026-12-09
 - Target: `https://waf:8443` (through the WAF edge; not the API container)
-- Tool: OWASP ZAP 2.17.1, baseline scan (passive)
-- Raw report: gitignored `security-reports/dast/`
-- Sanitized evidence: `zap-baseline.html`, `zap-baseline.json`
+- Tool: OWASP ZAP 2.17.1, passive scans
+- Raw reports: gitignored `security-reports/dast/`
+- Sanitized evidence: `zap-baseline.html`, `zap-baseline.json`,
+  `zap-auth.html`, `zap-auth.json`
 
 ## Alert summary
+
+### Baseline
 
 | Risk | Count | Notes |
 |---|---|---|
@@ -14,6 +17,22 @@
 | Medium | 1 | Accepted after review |
 | Low | 1 | False positive |
 | Informational | 3 | No action |
+
+### Authenticated passive scan
+
+| Risk | Count | Notes |
+|---|---|---|
+| High | 0 | — |
+| Medium | 1 | Same accepted CSP finding |
+| Low | 1 | Same false positive |
+| Informational | 4 | Auth/session detection and SPA notes |
+
+The authenticated scan used JSON login against `/api/users/login`, a
+`Authorization: Bearer {%json:token%}` header session replacer, and requestor
+jobs for `/api/users/me`, `/api/courses`, `/api/grades/me`, `/api/files/me`,
+`/api/messages/inbox` and `/api/schedule/me`. No active scanning was performed.
+A recent `auth.login` audit record from the ZAP container confirmed the demo
+session was established.
 
 ## Medium
 
@@ -49,6 +68,10 @@ was not changed):
 - **10015 / 10049 cache findings** — the SPA and static responses now send
   `Cache-Control: no-store`; the remaining informational messages confirm that
   content is non-storable.
+- **`/api` directory redirect** — the SPA fallback turned `https://host/api`
+  into an internal `http://host:8080/api/` redirect. An exact `/api` location
+  now returns a relative `308 /api/` and keeps HSTS/cache headers, so the client
+  stays on the WAF TLS edge.
 
 ## Low / informational
 
@@ -62,9 +85,16 @@ was not changed):
   policy is active.
 - **10109 Modern Web Application** — Informational. Standard ZAP note that a
   client-side spider may discover more routes than the traditional spider.
+- **10111 Authentication Request Identified** — Informational, authenticated
+  scan. ZAP recognized the JSON login request; the report stores only the
+  parameter name `username`/`password`, not credentials.
+- **10112 Session Management Response Identified** — Informational,
+  authenticated scan. ZAP recognized the `token` response field used by the
+  Bearer session replacer; the report stores the field name, not the token.
 
 ## Re-scan
 
-The committed `zap-baseline.json` is from the final clean re-scan after the
-header fixes. The triage gate (`scripts/dast/check-zap-triage.mjs`) reports no
-un-triaged High/Medium alerts.
+The committed reports are from the final clean re-scans after the header and
+`/api` redirect fixes. The triage gate
+(`scripts/dast/check-zap-triage.mjs`) reports no un-triaged High/Medium alerts
+for either scan.
