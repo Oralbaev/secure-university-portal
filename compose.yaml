@@ -315,7 +315,7 @@ services:
       start_period: 10s
 
   grafana:
-    image: grafana/grafana:13.2.7
+    image: grafana/grafana:13.2.8@sha256:21cd774902828eb975f41b9364031b109bddd60f497f7372162eb7727aaccbc4
     restart: unless-stopped
     <<: *hardening
     user: "472:472"
