@@ -107,7 +107,7 @@ echo
 echo "Raw reports:       $RAW_DIR"
 echo "Sanitized evidence: $EVIDENCE_DIR"
 
-if [[ "$status" -eq 1 || "$status" -eq 3 ]]; then
+if [[ "$status" -ne 0 && "$status" -ne 2 ]]; then
   echo "ZAP exited with code $status; inspect the reports before committing." >&2
   exit "$status"
 fi

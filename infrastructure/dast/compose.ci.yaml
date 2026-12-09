@@ -1,0 +1,18 @@
+# Only for a disposable GitHub Actions runner; never use for production.
+services:
+  api:
+    build: !reset null
+    image: ${DAST_BACKEND_IMAGE:?required}
+    pull_policy: never
+  web:
+    build: !reset null
+    image: ${DAST_FRONTEND_IMAGE:?required}
+    pull_policy: never
+  waf:
+    ports: !override
+      - '127.0.0.1:80:8080'
+      - '127.0.0.1:443:8443'
+  zap:
+    volumes: !override
+      - ${ZAP_RAW_DIR:?required}:/zap/wrk:rw
+      - ./scripts/dast:/zap/plans:ro

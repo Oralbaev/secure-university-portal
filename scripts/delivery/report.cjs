@@ -124,6 +124,7 @@ function zapFinding(alert) {
   };
 }
 
+// Legacy single-report classifier retained for existing tests; CI uses evaluate() below.
 function classifyDast(exitCode, ready, report, htmlPresent, images) {
   const incomplete = (issue) => scanStatus('dast', 'DAST', 'Application', 'INCOMPLETE', [issue], [], exitCode);
   if (exitCode === 66) return incomplete('BLOCKED: teammate DAST adapter or validated images are unavailable.');
@@ -144,16 +145,28 @@ function classifyDast(exitCode, ready, report, htmlPresent, images) {
 }
 
 function dast(directory, output, identityFile, exit) {
-  const html = path.join(directory, 'zap.html');
-  const report = read(path.join(directory, 'zap.json'));
-  const htmlPresent = fs.existsSync(html) && fs.lstatSync(html).isFile() && fs.lstatSync(html).size > 0;
-  const status = classifyDast(Number(exit), read(path.join(directory, 'readiness.json')), report, htmlPresent, read(identityFile));
+  const { evaluate } = require('./dast-evidence.cjs');
+  const evidence = path.join(directory, 'evidence');
+  const nonempty = (name) => {
+    try {
+      const stat = fs.lstatSync(path.join(evidence, name));
+      return stat.isFile() && stat.size > 0;
+    } catch {
+      return false;
+    }
+  };
+  const result = evaluate({
+    exitCode: Number(exit), ready: read(path.join(directory, 'readiness.json')),
+    images: read(identityFile), phases: read(path.join(directory, 'phase-status.json')),
+    baseline: read(path.join(evidence, 'zap-baseline.json')),
+    auth: read(path.join(evidence, 'zap-auth.json')),
+    htmlPresent: nonempty('zap-baseline.html') && nonempty('zap-auth.html'),
+    fuzz: read(path.join(evidence, 'fuzz-summary.json')),
+    triage: read(path.join(__dirname, '../dast/zap-triage.json')),
+  });
+  const status = scanStatus('dast', 'DAST', 'Application', result.state, result.issues, result.findings, Number(exit));
   save(output, 'dast.status.json', status);
-  if (validTargets(report?.site)) {
-    save(output, 'zap.json', {
-      findings: report.site.flatMap(({ alerts }) => alerts.map(zapFinding)),
-    });
-  }
+  save(output, 'zap.json', { findings: result.findings });
   return status.gate === 'Passed';
 }
 
