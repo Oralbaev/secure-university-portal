@@ -1,6 +1,7 @@
 **
 !package.json
 !package-lock.json
+!app.js
 !index.js
 !config/
 !config/**

@@ -41,7 +41,7 @@ services:
       - vault-rendered:/run/vault:ro
       - ./infrastructure/vault/check-backend.cjs:/app/check-backend.cjs:ro
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/api/users/me').then(response => process.exit(response.status === 401 ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/readyz').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 3s
       timeout: 3s
       retries: 10

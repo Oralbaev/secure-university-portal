@@ -84,7 +84,7 @@ Set the workflow variables `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_DEPLOY_SERV
 
 ## Prepare the host contract
 
-From a trusted administrator checkout on the VM, install the fixed wrapper and validator. Student 3 must supply the production Compose file at `/opt/uninet/compose.yml` and the proxy/WAF and monitoring configuration. The repository has no production Compose file or approved public HTTPS endpoint.
+From a trusted administrator checkout on the VM, install the fixed wrapper and validator. Use the teammate stack in `compose.yaml` and `docker/` as the deployment baseline. The approved VM Compose at `/opt/uninet/compose.yml` still needs immutable image inputs, Vault wiring and an approved HTTPS endpoint. Keep these settings separate from the existing local stack.
 
 ```sh
 sudo install -D -m 0750 scripts/deploy.sh /usr/local/sbin/uninet-deploy

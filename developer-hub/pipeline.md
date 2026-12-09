@@ -47,9 +47,9 @@ Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/b
 
 ### Student 3 integration contract
 
-Production builds and DAST remain blocked until the teammate files arrive. The Vault demo Dockerfile stays an isolated verification fixture.
+The production Dockerfiles and local Compose stack are present. DAST and release publication still require the teammate adapter. The Vault demo stays isolated from the main stack.
 
-- Place production Dockerfiles at `back/Dockerfile` and `front/Dockerfile`. Build from their component directories. Keep private keys, dotenv files and generated reports out of Git, image layers and build contexts. Use the production entry points and compatible internal service ports.
+- The workflow builds `back/Dockerfile` and `front/Dockerfile` from their component directories. Keep private keys, dotenv files and generated reports out of Git, image layers and build contexts. Use the production entry points and compatible internal service ports.
 - Provide `infrastructure/dast/ci.sh` with `scan <output-directory>` and idempotent `cleanup` commands. Use `DAST_PROJECT_NAME` to isolate this run and the supplied `DAST_BACKEND_IMAGE` and `DAST_FRONTEND_IMAGE` tags without rebuilding or pulling replacements. Cleanup uses only the current project name.
 - Start the temporary application with synthetic accounts and generated test credentials, on an internal Docker network. Wait for both services and confirm the app responds before starting the approved ZAP policy. Report only internal `backend` and `frontend` hostnames. Never target GCP or reference production credentials.
 - Write `readiness.json` with `ready: true` and the actual Docker IDs of the running services under `backend` and `frontend`. The pipeline verifies them against the two loaded archives. Provide ZAP `zap.json` and `zap.html` with any credentials, cookies, or sensitive request data removed. Keep the ZAP exit code: 0 passes, 1 (findings) and 2 (warnings) block, other codes indicate execution errors. The pipeline also blocks on high-risk alerts, wrong image IDs, nonlocal targets, or incomplete evidence. Provide the exact pinned scanner and existing policy in the teammate change.
