@@ -33,6 +33,19 @@ const adminUpdateSchema = z.object({
   }).refine((body) => Object.keys(body).length > 0)
 })
 
+const adminListSchema = z.object({
+  query: z.object({
+    role: z.enum(Object.values(ROLES)).optional(),
+    status: z.enum(['active', 'inactive']).optional(),
+    page: z.coerce.number().int().min(1).max(10000).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional()
+  })
+})
+
+const studentSearchSchema = z.object({
+  query: z.object({ search: z.string().trim().max(64).optional() })
+})
+
 const adminIdSchema = z.object({
   params: z.object({ id: z.string().refine(isValidId) })
 })
@@ -50,6 +63,8 @@ module.exports = {
   loginSchema,
   adminCreateSchema,
   adminUpdateSchema,
+  adminListSchema,
+  studentSearchSchema,
   adminIdSchema,
   resetPasswordSchema,
   changePasswordSchema

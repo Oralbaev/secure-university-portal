@@ -6,7 +6,7 @@ Use this procedure only with a local development database containing synthetic a
 
 1. Start a local MongoDB instance on `127.0.0.1:27017`.
 2. In `back/`, copy `.env.example` to `.env`; keep `NODE_ENV=development` and set `MONGO_DB_URL=mongodb://127.0.0.1:27017/uninet`.
-3. In `back/`, run `npm ci`, then `npm run seed:admin` and `npm run seed:student`. The admin seed prints a generated temporary password once. Keep it private and change it after first login. The student seed defaults to `student001` / `Student123!` for local demonstration only.
+3. Set `SEED_STUDENT_PASSWORD` in your environment or local `back/.env`. In `back/`, run `npm ci`, then `npm run seed:admin` and `npm run seed:student`. The admin seed prints a generated temporary password once. Keep it private and change it after first login. The student seed defaults to the username `student001`.
 4. Run `npm run dev` in `back/` and `npm run dev` in `front/` in separate terminals.
 5. Open the frontend at `http://localhost:5173` and verify login and the forced password-change flow for the generated admin.
 
@@ -16,7 +16,8 @@ Run the following from PowerShell after the API is up. The variables keep tokens
 
 ```powershell
 $api = 'http://localhost:5001/api'
-$studentLogin = Invoke-RestMethod -Method Post -Uri "$api/users/login" -ContentType 'application/json' -Body (@{ username = 'student001'; password = 'Student123!' } | ConvertTo-Json)
+$studentPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Development student password' -AsSecureString)).Password
+$studentLogin = Invoke-RestMethod -Method Post -Uri "$api/users/login" -ContentType 'application/json' -Body (@{ username = 'student001'; password = $studentPassword } | ConvertTo-Json)
 $studentToken = $studentLogin.token
 $student = Invoke-RestMethod -Uri "$api/users/me" -Headers @{ Authorization = "Bearer $studentToken" }
 $student.user.role  # expected: student

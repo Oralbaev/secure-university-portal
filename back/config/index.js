@@ -1,6 +1,10 @@
+const path = require('path')
+
 const readVaultSecrets = require('./vault-secrets')
 
-if (process.env.SECRETS_PROVIDER !== 'vault') require('dotenv').config()
+if (process.env.SECRETS_PROVIDER !== 'vault') {
+  require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') })
+}
 
 const SECRETS_PROVIDER = process.env.SECRETS_PROVIDER || 'env'
 if (SECRETS_PROVIDER !== 'env' && SECRETS_PROVIDER !== 'vault') {
@@ -21,6 +25,7 @@ const config = {
   MONGO_DB_URL: secrets.MONGO_DB_URL,
   NODE_ENV: process.env.NODE_ENV,
   PORT: process.env.PORT,
+  LOG_LEVEL: process.env.LOG_LEVEL,
   CORS_ORIGINS: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim()),
@@ -29,7 +34,18 @@ const config = {
   PS_CLOUD_URL: process.env.PS_CLOUD_URL,
   PS_CLOUD_ACCESS_KEY: secrets.PS_CLOUD_ACCESS_KEY,
   PS_CLOUD_SECRET_KEY: secrets.PS_CLOUD_SECRET_KEY,
-  TEMP_FILES_DIR: process.env.TEMP_FILES_DIR
+  TEMP_FILES_DIR: process.env.TEMP_FILES_DIR,
+  // Private storage for student file uploads. Never served statically.
+  UPLOAD_DIR: path.resolve(
+    __dirname,
+    '..',
+    process.env.UPLOAD_DIR || 'upload/student-files'
+  ),
+  MAX_UPLOAD_BYTES: Number(process.env.MAX_UPLOAD_BYTES) || 10 * 1024 * 1024,
+  JSON_BODY_LIMIT: process.env.JSON_BODY_LIMIT || '100kb',
+  // Set to the number of trusted reverse proxies (e.g. 1) so rate limiting
+  // sees the real client IP. Leave unset when the API is reached directly.
+  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0
 }
 
 if (

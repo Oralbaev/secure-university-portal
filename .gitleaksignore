@@ -1,0 +1,12 @@
+# Reviewed false positives. Each entry suppresses one finding in one commit,
+# not the rule. Add an entry only after confirming the value is not a real
+# credential, and say why.
+
+# Invented password for throwaway integration-test users (database created
+# and dropped per run). Replaced by a random per-run value in a later commit.
+6bae128aac35006f80286d96b5daeec25cf6cf1e:back/test/api.integration.test.js:generic-api-key:26
+
+# Local-only placeholder in a documentation curl example (`admin:change-me-local`).
+# The example now prompts for the password instead of embedding it; this entry
+# suppresses the historical false positive in the same PR.
+62a7936b79eab73f27b362b696deb04da6d3908e:docker/observability/README.md:curl-auth-user:141

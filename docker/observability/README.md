@@ -1,0 +1,163 @@
+# Observability stack (Phase 4)
+
+The local monitoring tier runs beside the application stack:
+
+```text
+api:5001/metrics ─┐
+cadvisor:8080 ────┤
+node-exporter ────┼──▶ prometheus:9090 ──┐
+loki:3100 ────────┤                     ├──▶ grafana:3000 (127.0.0.1)
+alloy:12345 ──────┘                     │
+                                        │
+docker JSON logs ──▶ alloy ──▶ loki ────┘
+```
+
+The WAF remains the only service with public host ports. Prometheus, Grafana and
+Loki publish on loopback only:
+
+| Service | Loopback URL |
+|---|---|
+| Grafana | <http://127.0.0.1:3000> |
+| Prometheus | <http://127.0.0.1:9090> |
+| Loki | <http://127.0.0.1:3100> |
+
+Grafana's admin user is `admin`; its password comes from
+`GRAFANA_ADMIN_PASSWORD` (default `change-me-local` for local dev).
+
+## Components
+
+| Component | Image | Purpose |
+|---|---|---|
+| Prometheus | `prom/prometheus:v3.16.0` | Metrics scrape, 7-day / 1 GB TSDB retention |
+| Grafana | `grafana/grafana:13.2.7` | Provisioned Prometheus/Loki dashboards |
+| Loki | `grafana/loki:3.6.22` | Log store, 7-day retention |
+| Alloy | `grafana/alloy:v1.22.0` | Docker log collection and Loki push |
+| cAdvisor | `gcr.io/cadvisor/cadvisor:v0.55.1` | Per-container CPU and memory |
+| node-exporter | `prom/node-exporter:v1.13.1` | Host CPU, memory and filesystem |
+| docker-socket-proxy | `tecnativa/docker-socket-proxy:3.4` (pinned digest) | Read-only Docker API access for Alloy/cAdvisor |
+
+Alert rules and Alertmanager are intentionally not configured yet. Prometheus
+is scrape-only; Phase 7 can add rules without changing this topology.
+
+## Hardening
+
+Every monitoring service inherits the stack-wide `x-hardening` anchor:
+`no-new-privileges`, `cap_drop: [ALL]`, `json-file` log rotation at 10 MB x 3,
+plus per-service memory/CPU/pid limits. All new services use a read-only root
+filesystem and bounded tmpfs for writable scratch space.
+
+| Service | User | Notes |
+|---|---|---|
+| Prometheus | `65534:65534` | Named data volume at `/prometheus` |
+| Grafana | `472:472` | Data volume plus read-only provisioning/dashboards |
+| Loki | `10001:10001` | Data volume at `/loki` |
+| Alloy | `473:473` | Data volume for positions; config read-only |
+| cAdvisor | `0:0` | Documented exception, see below |
+| node-exporter | `65534:65534` | Host `/proc`, `/sys`, `/` mounted read-only |
+| docker-socket-proxy | `65534:65534` | Supplementary Docker GID, socket mounted read-only |
+
+`DOCKER_GID` must match the group that owns `/var/run/docker.sock`. Find it on
+the host with:
+
+```bash
+stat -c '%g' /var/run/docker.sock
+```
+
+The default is `984` for the current local machine.
+
+## Docker socket privilege boundary
+
+Alloy needs the Docker API to discover containers and tail their logs. It does
+not mount the Docker socket. Instead:
+
+- `docker-socket-proxy` is the only container with `/var/run/docker.sock:ro`.
+- It runs non-root with the host Docker group as a supplementary group.
+- It allows only `GET`/`HEAD` (`POST=0`) and only the containers, events, info,
+  networks, version and ping API sections. Exec, secrets, volumes, images,
+  auth, builds and all mutating calls are denied.
+- It is attached only to the internal `monitoring-docker` network, which is
+  reachable only by `alloy` and `cadvisor`.
+
+Limitation: a read-only Docker API still allows container inspection, which
+can expose container environment variables. Treat the monitoring containers as
+trusted; if Alloy or cAdvisor is compromised, rotate application secrets and the
+Grafana admin password. No container can use this proxy to start, stop, exec
+into, or modify another container.
+
+cAdvisor is the one root service in the stack. It needs the root-owned
+containerd socket and host cgroup view to collect container metrics. It still
+has `cap_drop: [ALL]`, `no-new-privileges`, a read-only root filesystem and
+read-only bind mounts (`/sys` and the containerd socket). It cannot write to the
+host.
+
+## Retention and disk
+
+- **Prometheus**: `--storage.tsdb.retention.time=7d` and
+  `--storage.tsdb.retention.size=1GB`. The TSDB volume is `prometheus-data`.
+- **Loki**: 168-hour retention, compactor deletion enabled, and ingestion/stream
+  limits sized to keep the local store near 1 GB. Loki's filesystem store has no
+  native byte quota, so 1 GB is a documented budget rather than a hard quota.
+- **Grafana**: small SQLite/state volume `grafana-data`.
+- **Alloy**: positions/state volume `alloy-data`.
+
+No host port is opened for cAdvisor, node-exporter, Alloy or the socket proxy.
+
+## Dashboards
+
+Provisioned automatically from `grafana/dashboards/`:
+
+| UID | Dashboard |
+|---|---|
+| `uninet-api` | API latency, status rates, error ratio, in-flight requests, API logs |
+| `uninet-containers` | Container CPU/memory/limits/uptime/restarts plus host CPU/memory/disk |
+| `uninet-mongo` | Mongo connection gauge, Mongo container resources, API process health |
+| `uninet-auth` | 401/403 rate, top routes, recent failed requests |
+
+The auth-failure panels use the API's
+`uninet_auth_failures_total{method,route,status}` counter.
+
+## Operations
+
+```bash
+# Start or update the full stack
+docker compose up -d --build --wait
+
+# Check service health
+docker compose ps
+
+# Follow monitoring logs
+docker compose logs -f prometheus grafana loki alloy cadvisor
+
+# Reset Grafana state/password (also deletes its local database)
+docker compose rm -sf grafana
+docker volume rm uninet_grafana-data
+docker compose up -d --wait grafana
+```
+
+## Verification
+
+```bash
+# Prometheus targets
+curl -s http://127.0.0.1:9090/api/v1/targets | jq -r \
+  '.data.activeTargets[] | "\(.labels.job) \(.health)"'
+
+# Grafana datasources and dashboards (curl prompts for the admin password)
+curl -s -u admin http://127.0.0.1:3000/api/datasources | jq
+curl -s -u admin \
+  'http://127.0.0.1:3000/api/search?query=UNINET' | jq
+
+# A request through the edge should appear in Loki within seconds
+curl -sk -o /dev/null https://localhost/api/courses
+curl -sG http://127.0.0.1:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={service="api"} |= "request completed"' \
+  --data-urlencode 'limit=5' | jq
+
+# Only 80/443 are public; monitoring ports are loopback
+ss -ltn
+
+# Inspect hardening and loopback bindings
+for c in $(docker compose ps -q); do
+  docker inspect "$c" --format \
+    '{{.Name}} user={{.Config.User}} ro={{.HostConfig.ReadonlyRootfs}} capdrop={{.HostConfig.CapDrop}} secopt={{.HostConfig.SecurityOpt}} ports={{json .HostConfig.PortBindings}}'
+done
+```

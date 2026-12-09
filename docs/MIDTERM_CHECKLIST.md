@@ -37,7 +37,7 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 
 | Area | Local commands and observed result |
 | --- | --- |
-| Backend | In `back/`, `npm test` passed all 26 tests, including the configuration rule test, and `npm run lint` with SonarJS reported three errors. The backend CI job blocks on those errors. |
+| Backend | The MIDTERM integration ran 69 backend tests against MongoDB 7.0. See [Backend lint follow-up](#backend-lint-follow-up) for the upload and seed changes. |
 | Frontend | In `front/`, `npm run lint` with SonarJS and `npm run build` passed. Vite reports a chunk above 500 kB. |
 | Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
 | Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
@@ -46,15 +46,11 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 
 Pending hosted evidence includes passing GitHub checks, successful Pages deployment and teammate review. Follow the [GitHub Pages setup](DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
 
-## Backend handoff
+## Backend lint follow-up
 
-The upload limit, development student seed, and legacy migration match the application behavior in `main`. The lint rules remain enabled and blocking.
-
-| Area | Reported rule and follow-up |
-| --- | --- |
-| Upload limit | [`back/helpers/utils/s3.js`](../back/helpers/utils/s3.js), `sonarjs/content-length`. Review the 20 MiB per-file limit before enabling an upload route. The helper currently has no route. |
-| Development credentials | [`back/scripts/seed-student.js`](../back/scripts/seed-student.js), `sonarjs/no-hardcoded-passwords`. The development-only seed uses and prints a shared fallback password when the override is unset. Replace the fallback in the backend security work. |
-| Migration maintainability | [`back/scripts/migrate-users.js`](../back/scripts/migrate-users.js), `sonarjs/cognitive-complexity`. The function scores 18 against a limit of 15. Refactor with the backend owner while preserving migration behavior. |
+- The unused S3 multipart middleware was removed. `/api/files` still accepts one file per request with a default limit of 10 MiB.
+- The development student seed requires `SEED_STUDENT_PASSWORD` and keeps it out of logs.
+- The migration refactor preserves its database updates. SonarJS rules remain enabled.
 
 ## Scope note
 

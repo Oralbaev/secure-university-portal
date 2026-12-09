@@ -16,10 +16,12 @@ module.exports = (passport) => {
       (jwtPayload, cb) =>
         Users.findById(jwtPayload.id)
           .then((user) => {
-            // tokenVersion is bumped on logout, which revokes older tokens
+            // tokenVersion is bumped on logout, which revokes older tokens.
+            // Deactivated accounts lose access immediately, not at expiry.
             if (
               user &&
               !user.isDeleted &&
+              user.status === 'active' &&
               jwtPayload.tokenVersion === user.tokenVersion
             ) {
               return cb(null, user)

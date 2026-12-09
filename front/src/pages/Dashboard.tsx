@@ -8,6 +8,9 @@ import {
   CheckCircleOutlined,
   InboxOutlined,
   FileOutlined,
+  TeamOutlined,
+  CalendarOutlined,
+  AuditOutlined,
 } from "@ant-design/icons"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Button, Layout, Menu, theme, Typography } from "antd"
@@ -18,11 +21,15 @@ import Form from "./Form"
 import Inbox from "./Inbox"
 import StudentFiles from "./StudentFiles"
 import AttendanceMark from "./Attendance"
+import ManageEnrollments from "./ManageEnrollments"
+import ManageTimetable from "./ManageTimetable"
+import AuditLog from "./AuditLog"
+import { getStoredUser } from "../api/client"
 
 const { Header, Sider, Content } = Layout
 const { Title } = Typography
 
-const componentMap: Record<string, React.FC> = {
+const baseComponents: Record<string, React.FC> = {
   "1": TimeTable,
   "2": Attestation,
   "3": Form,
@@ -31,9 +38,28 @@ const componentMap: Record<string, React.FC> = {
   "6": StudentFiles,
 }
 
+// Hidden from other roles for convenience only; the API enforces access.
+const staffComponents: Record<string, React.FC> = {
+  "7": ManageEnrollments,
+  "8": ManageTimetable,
+}
+
+const adminComponents: Record<string, React.FC> = {
+  "9": AuditLog,
+}
+
 const App: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+
+  const role = getStoredUser()?.role
+  const isAdmin = role === "admin"
+  const isStaff = role === "staff" || isAdmin
+  const componentMap = {
+    ...baseComponents,
+    ...(isStaff ? staffComponents : {}),
+    ...(isAdmin ? adminComponents : {}),
+  }
 
   const [collapsed, setCollapsed] = useState(false)
   const sectionParam = searchParams.get("section") ?? "1"
@@ -78,6 +104,15 @@ const App: React.FC = () => {
             { key: "4", icon: <CheckCircleOutlined />, label: "Attendance mark" },
             { key: "5", icon: <InboxOutlined />, label: "Inbox" },
             { key: "6", icon: <FileOutlined />, label: "Student files" },
+            ...(isStaff
+              ? [
+                  { key: "7", icon: <TeamOutlined />, label: "Enrollments" },
+                  { key: "8", icon: <CalendarOutlined />, label: "Manage timetable" },
+                ]
+              : []),
+            ...(isAdmin
+              ? [{ key: "9", icon: <AuditOutlined />, label: "Audit log" }]
+              : []),
           ]}
         />
       </Sider>
