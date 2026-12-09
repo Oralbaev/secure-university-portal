@@ -1,0 +1,84 @@
+env:
+  contexts:
+    - name: uninet-authenticated
+      urls:
+        - https://waf:8443
+      includePaths:
+        - "https://waf:8443/.*"
+      excludePaths:
+        - "https://waf:8443/api/users/login.*"
+        - "https://waf:8443/api/users/logout.*"
+      authentication:
+        method: json
+        parameters:
+          loginPageUrl: "https://waf:8443/"
+          loginRequestUrl: "https://waf:8443/api/users/login"
+          loginRequestBody: '{"username":"{%username%}","password":"{%password%}"}'
+        verification:
+          method: response
+          loggedInRegex: '"status"\s*:\s*"success"'
+          loggedOutRegex: '"status"\s*:\s*"error"'
+      sessionManagement:
+        method: headers
+        parameters:
+          Authorization: "Bearer {%json:token%}"
+      users:
+        - name: demo-student
+          credentials:
+            username: ${ZAP_AUTH_USERNAME}
+            password: ${ZAP_AUTH_PASSWORD}
+  # The local edge uses a self-signed certificate.
+  configs:
+    certificate.validation: false
+jobs:
+  - type: requestor
+    parameters:
+      user: demo-student
+    requests:
+      - name: current user
+        url: https://waf:8443/api/users/me
+        method: GET
+        responseCode: 200
+      - name: course list
+        url: https://waf:8443/api/courses
+        method: GET
+        responseCode: 200
+      - name: my transcript
+        url: https://waf:8443/api/grades/me
+        method: GET
+        responseCode: 200
+      - name: my files
+        url: https://waf:8443/api/files/me
+        method: GET
+        responseCode: 200
+      - name: my inbox
+        url: https://waf:8443/api/messages/inbox
+        method: GET
+        responseCode: 200
+      - name: my schedule
+        url: https://waf:8443/api/schedule/me
+        method: GET
+        responseCode: 200
+  - type: spider
+    parameters:
+      context: uninet-authenticated
+      user: demo-student
+      maxDuration: 1
+      maxDepth: 5
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-auth.html
+      reportTitle: UNINET authenticated ZAP scan
+      reportDescription: Passive scan of the local demo student session through the WAF edge.
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-auth.json
+      reportTitle: UNINET authenticated ZAP scan
+      reportDescription: Passive scan of the local demo student session through the WAF edge.

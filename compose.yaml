@@ -521,6 +521,43 @@ services:
       retries: 6
       start_period: 10s
 
+  # ---------------------------------------------------------------------------
+  # DAST. Profile-gated: normal `docker compose up` never starts it.
+  # ZAP joins only the edge network and scans the stack through the WAF, not
+  # the API container. Raw reports land in the gitignored security-reports/
+  # directory; sanitized evidence is committed under docs/security/evidence/.
+  # ---------------------------------------------------------------------------
+  zap:
+    # OWASP ZAP 2.17.1, pinned by tag and multi-arch manifest digest.
+    image: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    profiles:
+      - security
+    <<: *hardening
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      # ZAP writes its generated plan/session data under $HOME.
+      - /home/zap:size=512m,uid=1000,gid=1000,mode=0700
+    volumes:
+      - ./security-reports/dast:/zap/wrk:rw
+      - ./scripts/dast:/zap/plans:ro
+    environment:
+      HOME: /home/zap
+      ZAP_AUTH_USERNAME: ${ZAP_AUTH_USERNAME:-demo-student01}
+      ZAP_AUTH_PASSWORD: ${ZAP_AUTH_PASSWORD:-DemoPass123!}
+    networks:
+      - edge
+    depends_on:
+      waf:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    shm_size: "256mb"
+
 volumes:
   mongo-data:
   mongo-config:
