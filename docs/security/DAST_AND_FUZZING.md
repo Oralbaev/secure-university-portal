@@ -98,9 +98,37 @@ properties exposed an unpaired UTF-16 surrogate case that made
 `contentDisposition` throw; `sanitizeFileName` now replaces lone surrogates
 before the header is built.
 
+## HTTP fuzzer
+
+```bash
+node scripts/fuzz/fuzz-api.mjs \
+  --base-url https://localhost \
+  --require-auth \
+  --report security-reports/fuzz/fuzz-report.json \
+  --evidence docs/security/evidence/phase5/fuzz-summary.json
+```
+
+The fuzzer logs in with the synthetic demo student, then sends malformed,
+oversized and injection-shaped requests through the WAF edge. It covers:
+
+- malformed/empty/null/array/deep JSON and wrong content types;
+- NoSQL, SQLi and XSS payloads in login, query and path positions;
+- prototype-pollution keys, null bytes, malformed percent encoding, emoji and
+  invalid ObjectIds;
+- oversized JSON and a 10.5 MB multipart upload;
+- invalid, oversized and tampered Bearer tokens;
+- invalid methods, unknown routes and long query strings.
+
+A WAF `403`, or an application `400/413/415`, is an expected rejection. Any
+`5xx` or transport failure fails the run. The full report contains only
+scenario names, methods, paths, status codes and timings; it never stores
+request headers, cookies, passwords, tokens or response bodies.
+
+Current result: **47 scenarios, 47 pass, 0 server errors, 0 transport
+failures**. Status distribution:
+`200×7, 204×1, 400×17, 401×6, 403×11, 404×2, 405×1, 413×1, 415×1`.
+
 ## Planned increments
 
-- `scripts/fuzz/fuzz-api.mjs` for malformed, oversized and injection payloads;
-  any `5xx` is a failure.
 - Authenticated passive ZAP scan with JSON login and a Bearer header session
   replacer.

@@ -1,0 +1,304 @@
+{
+  "generatedAt": "2026-12-09T08:45:48.492Z",
+  "baseUrl": "https://localhost",
+  "auth": "ok",
+  "total": 47,
+  "passed": 47,
+  "serverErrors": 0,
+  "networkErrors": 0,
+  "statuses": {
+    "200": 7,
+    "204": 1,
+    "400": 17,
+    "401": 6,
+    "403": 11,
+    "404": 2,
+    "405": 1,
+    "413": 1,
+    "415": 1
+  },
+  "scenarios": [
+    {
+      "name": "control: authenticated me",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated courses",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated transcript",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated file list",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated inbox",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated null byte file id",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid file id",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid grade id",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid pagination",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated xss search",
+      "method": "GET",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated malformed change-password json",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated short new password",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid message",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid request",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated invalid upload content",
+      "method": "POST",
+      "status": 415,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated upload without file",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated oversized upload",
+      "method": "POST",
+      "status": 413,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated null byte message id",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "authenticated malformed schedule query",
+      "method": "GET",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "control: healthz",
+      "method": "GET",
+      "status": 200,
+      "outcome": "pass"
+    },
+    {
+      "name": "auth: me without token",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: malformed json",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: empty body",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: json null",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: json array",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: deep json",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: wrong content type",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: prototype pollution keys",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: nosql injection",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: sqli username",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: xss username",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: oversized username",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: oversized json body",
+      "method": "POST",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "login: form-urlencoded sqli",
+      "method": "POST",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "sqli in query string",
+      "method": "GET",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "traversal in query string",
+      "method": "GET",
+      "status": 403,
+      "outcome": "pass"
+    },
+    {
+      "name": "null byte in path",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "malformed percent encoding in path",
+      "method": "GET",
+      "status": 400,
+      "outcome": "pass"
+    },
+    {
+      "name": "emoji object id",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    },
+    {
+      "name": "malformed query encoding",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    },
+    {
+      "name": "long query string",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    },
+    {
+      "name": "unknown route",
+      "method": "GET",
+      "status": 404,
+      "outcome": "pass"
+    },
+    {
+      "name": "options login",
+      "method": "OPTIONS",
+      "status": 204,
+      "outcome": "pass"
+    },
+    {
+      "name": "trace login",
+      "method": "TRACE",
+      "status": 405,
+      "outcome": "pass"
+    },
+    {
+      "name": "delete me without token",
+      "method": "DELETE",
+      "status": 404,
+      "outcome": "pass"
+    },
+    {
+      "name": "huge bearer token",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    },
+    {
+      "name": "tampered jwt",
+      "method": "GET",
+      "status": 401,
+      "outcome": "pass"
+    }
+  ]
+}
