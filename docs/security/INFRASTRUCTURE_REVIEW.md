@@ -32,4 +32,15 @@ The local `security-reports/infrastructure-remediation/` directory contains the 
 - **MongoDB `CVE-2025-68121`.** The Linux AMD64 `gosu` binary was extracted from the pinned MongoDB 7.0.50 Jammy image. Its SHA-256 is `52c8749d0142edd234e9d6bd5237dff2d81e71f43537e2f4f66f75dd4b243dd0`. `go version -m` shows gosu 1.19 and Go 1.24.6. Reading the ELF Go function table with `debug/elf` and `debug/gosym` yielded 2,020 linked functions and zero `crypto/tls` functions. The affected handshake and connection symbols are absent. The pinned image entrypoint also calls `gosu` only on root startup, while the production contract requires UID 999. Go lists fixes in 1.24.13 and 1.25.7 on the corresponding branches. The latest upstream `gosu` release checked, 1.20, still uses Go 1.24.6, so replacing this binary with that release would not change the compiler-based finding. Reassess on digest or entrypoint changes. [Go advisory](https://pkg.go.dev/vuln/GO-2026-4337), [gosu release](https://github.com/tianon/gosu/releases/tag/1.20).
 - **Vault TLS helper `CVE-2023-45853`.** The built helper contains Debian Bookworm `zlib1g:amd64` version `1:1.2.13.dfsg-1`. The package's file list contained `libz.so.1.2.13` and its link. The package inventory and filesystem check found no MiniZip package or library under the binary/library paths. Debian confirms Bookworm's zlib source does not build the vulnerable contrib/MiniZip code. The separate MiniZip source package has a fix in Bookworm version `1.1-8+deb12u1`. This result is specific to the inspected helper. [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2023-45853).
 
-These are applicability findings for the assessed Linux AMD64 artifacts. Raw Trivy severities remain unchanged. Other HIGH findings and incomplete Java scan coverage for the original WAF and optional ZAP remain open. Complete the Linux monitoring job and obtain the release owner's decision on residual risk before deployment.
+These are applicability findings for the assessed Linux AMD64 artifacts. Raw Trivy severities remain unchanged. Other HIGH findings and incomplete Java scan coverage for the original WAF and optional ZAP remain open. The operator reported approval for the isolated educational deployment of commit 59ae042. Reassess outstanding risks before a new release or any network expansion.
+
+## Log exposure review
+
+The source review found that default HTTP serializers, raw exception stacks
+and ModSecurity match details could carry sensitive data. It established no
+actual credential exposure. The application and edge now emit allowlisted
+metadata before Docker collection. Alloy filters the earlier raw application
+and edge formats. Existing Docker and Loki history is outside this change;
+review it in place without copying raw values. If inspection confirms exposure,
+restrict access to the affected data and rotate or revoke the affected secrets
+through the approved process before authorizing a new release.

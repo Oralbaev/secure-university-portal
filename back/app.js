@@ -22,14 +22,23 @@ const app = express() // nosemgrep: javascript.express.security.audit.express-ch
 app.disable('x-powered-by')
 if (config.TRUST_PROXY) app.set('trust proxy', config.TRUST_PROXY)
 
+const accessLog = (req, _res, fields) => ({ ...fields, route: logger.requestRoute(req) })
+
 // Structured request logging. Health and metrics probes are ignored to keep
 // the log stream focused on real traffic.
 app.use(
   pinoHttp({
     logger,
+    wrapSerializers: false,
+    serializers: logger.requestSerializers,
+    customSuccessObject: accessLog,
+    customErrorObject: (req, res, _error, fields) => accessLog(req, res, fields),
+    customErrorMessage: () => 'request failed',
     genReqId: (req, res) => {
-      const id = req.headers['x-request-id'] || crypto.randomUUID()
-      res.setHeader('x-request-id', id)
+      const supplied = req.headers['x-request-id']
+      const id = typeof supplied === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(supplied)
+        ? supplied : crypto.randomUUID()
+      res.setHeader('x-request-id', supplied || id)
       return id
     },
     autoLogging: {

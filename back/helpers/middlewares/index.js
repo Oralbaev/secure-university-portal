@@ -26,7 +26,7 @@ async function tgSendLog({ message, requestPath }) {
 
 async function errorHandler(err, req, res, next) {
   if (res.headersSent) {
-    return next(err)
+    return next(new Error('Request failed after response headers were sent'))
   }
 
   if (err.name === 'MulterError') {
@@ -74,8 +74,8 @@ async function errorHandler(err, req, res, next) {
 
   if (config.NODE_ENV === 'production') {
     await tgSendLog({
-      message: err.stack,
-      requestPath: req?.path
+      message: logger.errorMetadata(err).type,
+      requestPath: logger.requestRoute(req)
     }).catch((logErr) =>
       logger.error({ err: logErr }, 'Telegram log failed')
     )

@@ -16,7 +16,7 @@ mongoose
   .connect(config.MONGO_DB_URL)
   .then(() => logger.info('MongoDB connected'))
   .catch((err) => {
-    logger.error(config.SECRETS_PROVIDER === 'vault' ? { errorType: err.name } : { err }, 'MongoDB connection failed')
+    logger.error({ err }, 'MongoDB connection failed')
     process.exit(1)
   })
 
@@ -47,7 +47,7 @@ const shutdown = (signal) => {
     try {
       await mongoose.disconnect()
     } catch (err) {
-      logger.error(config.SECRETS_PROVIDER === 'vault' ? { errorType: err.name } : { err }, 'MongoDB disconnect failed')
+      logger.error({ err }, 'MongoDB disconnect failed')
     }
     clearTimeout(forceExit)
     process.exit(0)

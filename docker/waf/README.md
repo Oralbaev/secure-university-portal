@@ -73,8 +73,9 @@ the application path and exact field, and document the reason here.
 
 ## Logs
 
-ModSecurity audit logs are JSON on stdout and are collected by Docker's
-`json-file` driver with the stack-wide 10 MB x 3 rotation. The audit parts are
-`AHZ`: request/response headers and bodies are not written, so bearer tokens,
-passwords and uploaded content cannot leak into WAF logs. nginx access and
-error logs stay in bounded tmpfs paths.
+The WAF keeps ModSecurity audit parts A, H and Z. The trailer can still carry
+matched values. A FIFO on tmpfs feeds a filter that emits only numeric rule
+IDs, transaction IDs, known HTTP methods and status codes. Nginx access
+events retain request IDs and timings. Diagnostic events carry a fixed
+category. Docker's json-file driver and Alloy receive the filtered events.
+Review older evidence and retained Loki data separately after rollout.

@@ -86,8 +86,13 @@ apply_release() {
     docker pull "$ref" >/dev/null 2>&1 || { echo 'An immutable application image could not be pulled.' >&2; return 1; }
   done < "$work/images.env"
   attempted=1
-  "${compose[@]}" --env-file "$work/images.env" up -d --wait --wait-timeout 120 --no-build --pull never \
-    >/dev/null 2>&1 || { echo 'Compose readiness failed. Check Vault unseal, Agent and operator logs.' >&2; return 1; }
+  if ! "${compose[@]}" --env-file "$work/images.env" up -d --wait --wait-timeout 120 --no-build --pull never \
+      >/dev/null 2>&1; then
+    echo 'Compose readiness failed. Approved service states follow.' >&2
+    "${compose[@]}" --env-file "$work/images.env" ps --all --format json 2>/dev/null |
+      python3 "$validator" service-states >&2 || echo 'Service states unavailable.' >&2
+    return 1
+  fi
   verify_ready || { echo 'Verified HTTPS readiness or running image identity failed.' >&2; return 1; }
 }
 
