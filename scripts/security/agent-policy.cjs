@@ -28,6 +28,7 @@ const PROTECTED_PATTERNS = Object.freeze([
   /^\.claude\//,
   /^\.codex\//,
   /^CLAUDE\.md$/,
+  /^AGENTS\.md$/,
   /^docs\/security\//,
   /^docs\/INCIDENT_RESPONSE\.md$/,
   /^developer-hub\/incident-response\.md$/,

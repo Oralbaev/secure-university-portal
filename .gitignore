@@ -432,8 +432,8 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
-# Local AI coding agent instructions
-/AGENTS.md
+# Local AI coding agent instructions (the shared, committed guide is AGENTS.md)
+/AGENTS.local.md
 /REQUIREMENTS.md
 
 # Official VS Code C# Dev Kit Extension exclusion

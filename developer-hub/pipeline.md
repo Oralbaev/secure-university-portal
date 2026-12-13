@@ -60,8 +60,8 @@ until both conditions hold:
 
 Protected paths include `.github/workflows/**`, CODEOWNERS, the policy and
 release-gate scripts, `.gitleaks.toml`, `.gitleaksignore`, `compose.agents*.yaml`,
-`docker/agents/**`, `scripts/agents/**`, the root `Makefile`, agent/MCP
-configuration and the security/incident docs.
+`docker/agents/**`, `scripts/agents/**`, the root `Makefile`, `AGENTS.md`,
+agent/MCP configuration and the security/incident docs.
 `.github/CODEOWNERS` requests review for the same paths.
 
 Repository settings must require the `agent-policy` check and CODEOWNERS review,

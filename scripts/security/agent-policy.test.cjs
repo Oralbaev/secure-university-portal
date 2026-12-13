@@ -61,6 +61,7 @@ test('protected path matching covers security, sandbox, gateway, agent and MCP p
     '.claude/settings.json',
     '.codex/config.toml',
     'CLAUDE.md',
+    'AGENTS.md',
     'docs/security/AI_AGENT_HARDENING.md',
     'docs/INCIDENT_RESPONSE.md',
     'developer-hub/incident-response.md',
