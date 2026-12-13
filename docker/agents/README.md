@@ -1,18 +1,21 @@
-# Local AI gateway
+# Local AI gateway and sandbox
 
-Phase 1B runs LiteLLM and Postgres in a separate Compose project. It is local
-developer tooling, not part of the portal production stack. The agent sandbox
-is added in Phase 1C; this phase establishes the virtual-key, budget, spend-log
-and guardrail boundary.
+Phase 1B runs LiteLLM and Postgres in a separate Compose project. Phase 1C adds
+an isolated OpenCode sandbox on the internal network. It is local developer
+tooling, not part of the portal production stack.
 
 ## Layout
 
-- `compose.agents.yaml` — LiteLLM, Postgres and the private networks.
+- `compose.agents.yaml` — LiteLLM, Postgres, the private networks and the
+  `sandbox` profile (`opencode`, `deps`, `mongo-test`).
 - `compose.agents.ci.yaml` — CI overlay with a deterministic mock provider.
 - `litellm/config.yaml` — DeepSeek model, virtual-key defaults and guardrail.
 - `litellm/config.ci.yaml` — mock model with fixed per-token pricing.
 - `litellm/guardrails/` — pure detectors, policy and LiteLLM adapter.
 - `litellm/mock_openai.py` — CI-only OpenAI-compatible mock.
+- `Dockerfile` + `entrypoint.sh` — Node 22 + OpenCode 2.5.1, non-root image.
+- `opencode/opencode.json` — system config, mounted read-only at
+  `/etc/opencode/opencode.json`.
 
 ## First start
 
@@ -61,6 +64,46 @@ the session.
 
 `UNINET_GUARDRAIL_FORCE_ERROR=1` is a CI-only switch used to prove fail-closed
 behavior. Leave it at `0` locally.
+
+## OpenCode sandbox
+
+The sandbox is a fresh `git archive HEAD` export with its own baseline commit.
+It runs as uid/gid 1000 with a read-only root, dropped capabilities, tmpfs
+`/tmp`, `/run` and `/home/agent`, and only the internal `ai-internal` network.
+LiteLLM is its only model endpoint; dependencies are installed once by the
+`deps` service before the agent starts.
+
+```sh
+# Mint a scoped key once (prints it; store it with mode 600).
+export LITELLM_MASTER_KEY="$(... from .env.agents ...)"
+scripts/agents/new-key.sh --alias dev-star-opencode --models deepseek-flash \
+  --output ~/.config/uninet/opencode.key
+
+# Interactive TUI in the sandbox.
+scripts/agents/run.sh --key-file ~/.config/uninet/opencode.key
+
+# Non-interactive prompt; exports a patch when it finishes.
+scripts/agents/run.sh --key-file ~/.config/uninet/opencode.key \
+  --prompt "run the backend tests and summarise failures" --export
+
+# Patch export from an existing workspace (host never runs workspace code).
+scripts/agents/export-patch.sh --workspace ~/.local/share/uninet-agents/workspace
+
+# Offline project checks and the full sandbox contract.
+scripts/agents/test-project.sh
+scripts/agents/verify-sandbox.sh
+```
+
+Patches land in `~/.local/share/uninet-agents/patches/` with mode 600. The
+export restores the trusted `.git/config` captured at workspace creation and
+disables hooks, filters, fsmonitor and external diff drivers, so the agent
+cannot execute host commands through its repository. The workspace is
+recreated on every run; pass `--no-prep` to keep one, or `--clean` to remove it.
+
+The system OpenCode config is mounted read-only at `/etc/opencode/opencode.json`
+and outranks any project config, so a workspace `opencode.json` cannot add
+providers or loosen permissions. External DNS may still resolve through
+Docker's embedded resolver; egress is the enforced boundary.
 
 ## Tests
 

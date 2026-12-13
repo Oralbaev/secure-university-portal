@@ -1,8 +1,12 @@
 # Local UNINET AI developer tooling. Keep this separate from compose.yaml:
 # the portal production stack must not depend on the agent gateway.
 #
-# Topology: agent -> litellm -> provider. The agent is added in a later phase;
-# for now only the gateway, its database and the loopback admin/metrics port run.
+# Topology: opencode (ai-internal only) -> litellm -> provider.
+# LiteLLM is the only egress path; the sandbox has no route to the internet.
+#
+# The sandbox, its dependency-preparation job and the disposable test database
+# live behind the `sandbox` profile. A plain `up -d` still starts the gateway
+# only. scripts/agents/run.sh drives the sandbox.
 
 name: uninet-agents
 
@@ -114,15 +118,141 @@ services:
       retries: 10
       start_period: 60s
 
+  # ---------------------------------------------------------------------------
+  # Sandbox profile: isolated OpenCode, one-shot dependency preparation and a
+  # disposable MongoDB for the backend integration tests.
+  # ---------------------------------------------------------------------------
+
+  opencode:
+    profiles:
+      - sandbox
+    build:
+      context: ./docker/agents
+      dockerfile: Dockerfile
+      args:
+        OPENCODE_VERSION: "2.5.1"
+    image: uninet-agents-opencode:2.5.1
+    <<: *hardening
+    # uid/gid 1000 matches the repository owner on the host. The entrypoint
+    # also refuses any other identity.
+    user: "1000:1000"
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+      - /run:size=16m,uid=1000,gid=1000,mode=0700
+      - /home/agent:size=512m,uid=1000,gid=1000,mode=0700
+    environment:
+      HOME: /home/agent
+      USER: agent
+      TMPDIR: /tmp
+      # The virtual key is injected per run by scripts/agents/run.sh so that
+      # `docker compose config` never requires a secret.
+      LITELLM_BASE_URL: http://litellm:4000
+      NODE_OPTIONS: --max-old-space-size=1536
+    volumes:
+      # Fresh `git archive HEAD` export; scripts/agents/run.sh overrides the
+      # default so the workspace lives outside the repository.
+      - ${AGENT_WORKSPACE:-./.agent-workspace}:/workspace
+      # System config: higher precedence than any project config, so the
+      # agent cannot loosen provider or permission rules from the workspace.
+      - ./docker/agents/opencode/opencode.json:/etc/opencode/opencode.json:ro
+    working_dir: /workspace
+    networks:
+      - ai-internal
+    depends_on:
+      litellm:
+        condition: service_healthy
+      mongo-test:
+        condition: service_healthy
+    mem_limit: 2g
+    cpus: "2.0"
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    shm_size: "256mb"
+    stop_grace_period: 10s
+
+  deps:
+    # Runs once with egress, before the sandbox starts, and writes the two
+    # node_modules trees into the workspace. The sandbox itself stays offline.
+    profiles:
+      - sandbox
+    image: node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+    <<: *hardening
+    user: "1000:1000"
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=1g,uid=1000,gid=1000,mode=1777
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    volumes:
+      - ${AGENT_WORKSPACE:-./.agent-workspace}:/workspace
+    working_dir: /workspace
+    command:
+      - sh
+      - -lc
+      - npm ci --prefix back && npm ci --prefix front
+    networks:
+      - ai-prep
+    mem_limit: 2g
+    cpus: "2.0"
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    stop_grace_period: 10s
+
+  mongo-test:
+    # Disposable, unauthenticated MongoDB for `TEST_MONGO_URL`. The data lives
+    # in tmpfs, so removing the container removes every test database.
+    profiles:
+      - sandbox
+    image: mongo:7.0.50-jammy@sha256:2d752144818d9e988b667df92092ec05666cc4008d0ec5b6a0ff92ab241aec2c
+    <<: *hardening
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /data/db:size=1g,uid=999,gid=999,mode=0700
+      - /data/configdb:size=64m,uid=999,gid=999,mode=0700
+    networks:
+      - ai-internal
+    mem_limit: 1g
+    cpus: "1.0"
+    pids_limit: 256
+    ulimits:
+      nofile: 1024
+    shm_size: "128mb"
+    stop_grace_period: 10s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "db.adminCommand('ping').ok",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
 volumes:
   litellm-db-data:
 
 networks:
-  # The agent will join this network only. LiteLLM is the only egress path.
+  # The sandbox joins this network only. LiteLLM is the only egress path.
   ai-internal:
     internal: true
   # Provider egress. Only LiteLLM joins this network.
   ai-egress:
+  # Dependency preparation only. Kept separate from ai-egress so the one-shot
+  # npm job never shares a network with the provider path.
+  ai-prep:
   # Virtual keys, budgets and spend logs. LiteLLM and Postgres only.
   ai-data:
     internal: true
