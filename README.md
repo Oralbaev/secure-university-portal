@@ -48,6 +48,7 @@ The [release evidence](docs/RUNTIME_SECURITY_EVIDENCE.md) records the successful
 - [Academic records demonstration](docs/ACADEMIC_RECORDS_DEMO.md)
 - [DAST and fuzzing](docs/security/DAST_AND_FUZZING.md)
 - [AI agent hardening](docs/security/AI_AGENT_HARDENING.md)
+- [Ten-minute defense and offline fallbacks](docs/DEFENSE_GUIDE_RU.md) · [WSL mock and Gemini demo](developer-hub/ai-agents.md#laptop-demonstration)
 - [Incident response plan](docs/INCIDENT_RESPONSE.md)
 
 ## AI developer tooling (local only)

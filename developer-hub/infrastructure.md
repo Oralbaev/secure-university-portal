@@ -151,6 +151,19 @@ Both triggers share the `uninet-gcp-production` job concurrency group. With `que
 
 Every deployment, retry and rollback runs Compose with `--wait`, checks the API's internal `/readyz`, verifies local HTTPS and compares each running reference and container image ID to the immutable registry reference resolved by the host daemon. The publisher separately checks the registry manifest's config digest against the scanned archive. The publisher's Docker ID is specific to the build daemon.
 
+### Confirm automatic deployment
+
+In **Settings** check the following before enabling the release flags.
+
+- **General** and **Rules → Rulesets** (or **Branches**) — default branch `main`, effective protection and required checks. Both workflow files must be enabled on main. In **Actions → General**, allow the pinned actions and ensure organization policies permit the existing job permissions for GHCR publication and OIDC.
+- **Secrets and variables → Actions → Variables** — set both release flags at repository scope so jobs can evaluate them before environment access. Verify `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` and `GCP_SSH_KNOWN_HOSTS` against the approved configuration above. Check for environment overrides.
+- **Environments → gcp-production** — required independent reviewers, prevent self-review, disable administrator bypass, allow only the branch `main`. If these controls are unavailable, leave deployment disabled.
+
+1. Before an authorized release, verify protected `main`, repository variables `GHCR_PUBLISH_ENABLED=true` and `GCP_DEPLOY_ENABLED=true`, and the [environment rules](#configure-deployment-identity-and-approval). Record the effective reviewer, branch, self-review and bypass settings. Enabling deployment can affect subsequent deliveries.
+2. For the next approved merge, retain the successful **Container delivery** push run, attempt, current main SHA, mandatory job outcomes and unique unexpired `container-release` ID and digest. Confirm GHCR publication actually ran.
+3. Check **Deploy verified release to GCP** started via `workflow_run` from that delivery. Verify the independent approval in `gcp-production` and retain its audit record. A skipped job or `workflow_dispatch` cannot demonstrate automatic triggering.
+4. Require both deployment jobs to succeed. Match the deployment run and attempt in `deployment-evidence.json`, delivery identifiers, artifact digest, commit and both GHCR references against the manifest and host receipt. Retain links and UTC times. If main or the delivery attempt changed during approval, use the new eligible delivery.
+
 ### Post-deployment security smoke test
 
 Under the host lock the assessor requests only `/` and `/api/users/me` anonymously through the loopback WAF. It verifies TLS and hostname, HTTP 200 and 401 respectively, cache policy, CSP, HSTS and selected browser headers. The wrapper limits the run to 25 seconds. The isolated CI stack retains the ZAP and fuzzing gates. Separate passive DAST on the deployed release is pending.
@@ -184,6 +197,8 @@ While `pending.json` exists, host verification stays blocked. The marker records
 A different deployment manifest or invalid state blocks the operation. Earlier plain-manifest markers permit an identical retry. When a legacy marker matches the eligible current receipt, rollback requires operator reconciliation because the original intent is ambiguous. Preserve the marker during investigation.
 
 ### Separate passive DAST proposal
+
+Only the offline [aggregate evidence checker](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#offline-evidence-review) has local synthetic tests. It cannot collect traffic, attest to live identity or run ZAP. No environment, access path or deployment job is added for this proposal.
 
 **Pending separate authorization.** The release owner and an independent reviewer approve the exact SHA, both image references, private target, synthetic account, read-only scope, request and time budgets, and operator for a single review window. Use the existing private operator access and verified TLS trust. Keep deployment credentials, Docker access, real user accounts and production secrets outside the analysis environment.
 

@@ -11,6 +11,8 @@ The local AI stack includes the LiteLLM gateway for OpenCode and separate Claude
 
 ## Architecture
 
+The [laptop demonstration](../../developer-hub/ai-agents.md#laptop-demonstration) uses a synthetic workspace, a one-hour virtual key and either a local mock or the Gemini overlay. The operator confirmed interactive Gemini tool use. The gateway alone receives the local Gemini provider key. The standard DeepSeek route remains available. A local mock verifies integration without demonstrating model reasoning.
+
 See the [local AI network diagram](../NETWORK_ARCHITECTURE.md#local-ai-agents) for the three model routes, credential boundaries and patch handoff.
 
 The Compose project is `uninet-agents`, defined in `compose.agents.yaml`. The
@@ -173,7 +175,7 @@ git archive HEAD -> fresh workspace -> git init + baseline commit
 Run locally:
 
 ```sh
-scripts/agents/verify-sandbox.sh        # 58-check contract + export safety
+scripts/agents/verify-sandbox.sh        # sandbox contract + export safety
 scripts/agents/test-project.sh          # backend tests + frontend lint/build offline
 scripts/agents/smoke-opencode.sh        # OpenCode -> LiteLLM, mock provider, no cost
 bash scripts/agents/test-guardrails.sh  # guardrails, fail-closed, spend, revocation
@@ -183,7 +185,7 @@ scripts/agents/verify-cli-sandbox.sh --tool codex    # Codex sandbox contract
 
 Current evidence (2026-12-13, local Docker):
 
-- `verify-sandbox.sh`: 58/58 checks, including read-only `/etc`, writable
+- `verify-sandbox.sh`: all checks passed, including Gemini key exclusion, read-only `/etc`, writable
   `/workspace`, no credentials/socket/host Git config, only `ai-internal`,
   external HTTP/HTTPS/DNS failure, gateway and `mongo-test` reachability,
   accepted OpenCode config, tampered-workspace export safety and symlinked

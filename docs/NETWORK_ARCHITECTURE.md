@@ -104,7 +104,7 @@ flowchart TD
   Gate -->|publication enabled| Pub["Publish validated archives"]
   Pub --> Registry["GHCR images by digest"]
   Pub -.-> Release["container-release / release.json"]
-  Release -->|GCP deployment enabled| Verify["Automatic trigger or manual run ID<br/>Verify current main and artifact"]
+  Release -->|GCP_DEPLOY_ENABLED| Verify["workflow_run or workflow_dispatch<br/>Verify current main and artifact"]
   Verify --> Env["gcp-production environment<br/>Apply configured approval rules"]
   Env -->|GitHub OIDC| WIF["Google Workload Identity Federation"]
   WIF --> SA["Deployment service account"]
@@ -112,6 +112,8 @@ flowchart TD
   Wrapper -->|pull by digest via NAT| Registry
   Wrapper --> Ready["Compose readiness, identity checks<br/>and HTTPS smoke test"]
   Ready -.-> Receipt["Host receipts and sanitized Actions evidence"]
+  Receipt -.-> Offline["Offline evidence review only<br/>No VM connection"]
+  Aggregate["Separately authorized aggregate<br/>Pending"] -.-> Offline
 ```
 
 [Publication](../.github/workflows/container-delivery.yml) reuses the scanned archives. [Deployment](../.github/workflows/deploy-gcp.yml) validates the manifest before cloud authentication and [rechecks the release](../scripts/gcp/release-run.cjs) before SSH. The VM uses its own registry access. Changes to the staged host configuration require separate operator handling. See the [Hub pipeline](../developer-hub/pipeline.md) for the independent Pages and AI workflows, approval requirements and trigger conditions.
@@ -123,18 +125,19 @@ This separate [Compose project](../compose.agents.yaml) runs on a developer mach
 ```mermaid
 flowchart LR
   subgraph Local["Developer host"]
-    Work["Disposable git archive HEAD"]
+    Work["Disposable HEAD export or synthetic demo workspace"]
     Work -.-> OC["OpenCode"]
     Work -.-> CL["Claude Code"]
     Work -.-> CX["Codex"]
     Work -.-> Review["Patch review"]
-    Op["Operator"] -->|loopback 4000| GW["LiteLLM"]
+    Op["Operator"] -->|loopback host port| GW["LiteLLM"]
     OC -->|ai-internal · virtual key| GW
     GW -->|ai-data| PG[("PostgreSQL")]
     CL -->|ai-proxy-claude| PC["Claude Squid proxy"]
     CX -->|ai-proxy-codex| PX["Codex Squid proxy"]
   end
-  GW -->|ai-egress| DS["DeepSeek"]
+  GW -->|ai-egress| DS["DeepSeek or Gemini API"]
+  GW -->|ai-internal| Mock["Local mock in CI or demo mode"]
   PC -->|ai-egress| Anth["Allowed Claude hosts"]
   PX -->|ai-egress| Open["Allowed Codex hosts"]
 ```

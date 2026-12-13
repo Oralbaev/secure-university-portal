@@ -1,37 +1,47 @@
-# UNINET defense walkthrough
+# UNINET · ten-minute defense
 
-Use [release evidence](RUNTIME_SECURITY_EVIDENCE.md) as the starting point. Keep terminal output, screenshots and browser tabs free of personal records, tokens and administrator secrets. The demonstration uses synthetic data.
+Use English throughout. Reserve two minutes for questions. Before sharing, start Docker Desktop and WSL, close personal tabs, hide notifications and use separate browser profiles with synthetic sessions. Never project logins, environment files, raw logs, request bodies or key output. Keep a local copy of sanitized evidence and screenshots for network failure.
 
-## Five to seven minutes
+## Six slides · talking points and evidence
 
-1. **Architecture.** Trace the [private connection](NETWORK_ARCHITECTURE.md) from the operator's IAP tunnel to the WAF, web proxy, API and authenticated MongoDB. Point out the read-only handoff from Vault Agent and the [component owners](APPLICATION_REGISTRY.md).
-2. **Identity and records.** Use the [local identity demo](IDENTITY_DEMO.md) to explain scrypt, token expiry and revocation. Show [student and teacher record scope](ACADEMIC_RECORDS_DEMO.md) with synthetic accounts. Explain why the API checks role and record ownership even when the UI hides an action.
-3. **Delivery.** Follow the [pipeline](../developer-hub/pipeline.md#software-delivery) from review and automated checks to the scanned archives, GHCR references and release manifest. Show the successful manual GCP run and identify the separate Pages deployment. Distinguish the approval requirement from evidence of a particular review.
-4. **Runtime.** Show the recorded operator results for UNINET, Grafana, Prometheus, Alertmanager and Telegram. Explain the difference between isolated DAST and the two anonymous HTTPS checks after deployment. Use the [operator instructions](../developer-hub/infrastructure.md#windows-demonstration-access) for authorized access. Mention the Windows Schannel limitation.
-5. **Incident handling.** Trace the open SEV1 metric to Prometheus, Alertmanager and Telegram. Use the [incident plan](INCIDENT_RESPONSE.md) to explain ownership, evidence preservation and recovery. Avoid creating a new production incident during the presentation.
-6. **AI and remaining risks.** Show the [local AI diagram](NETWORK_ARCHITECTURE.md#local-ai-agents), distinguish OpenCode gateway protection from native CLI proxies and explain T21/T22. Close with the [residual priorities](ARCHITECTURE_AND_THREAT_MODEL.md#residual-risk-priorities) and the [implemented controls](SECURITY_POLICIES.md).
+| Slide | What to say and show | Boundary |
+| --- | --- | --- |
+| 1 · Project legend and team | UNINET handles university identities, courses and grades. Introduce the three [responsibilities](ARCHITECTURE_AND_THREAT_MODEL.md#2-team-responsibilities) for backend security, DevSecOps, and frontend with threat modeling. Show the [application flow](NETWORK_ARCHITECTURE.md#application-and-secrets). | Use actual team names from the roster and synthetic records on screen. |
+| 2 · Application registry, policies and standards | Trace [owners and classifications](APPLICATION_REGISTRY.md) for the React client, Express API, MongoDB and Vault Agent. Show [policy](SECURITY_POLICIES.md) for salted scrypt, expiring JWTs, server-side roles, record ownership, secrets and independent review. Point to the Vault handoff in the application diagram. | These are project controls. Claim no external certification. |
+| 3 · Threat modeling and risk scores | Use the [STRIDE register and heat maps](ARCHITECTURE_AND_THREAT_MODEL.md#6-heat-maps-and-totals). Likelihood × impact across 22 scenarios gives a consistency total of 272 inherent and 174 residual. Five High remain, including T22 at 12. | Scores are judgments. The sum does not predict loss. |
+| 4 · Developer guide and software delivery | Show the [guide](DEVELOPER_GUIDE.md), [delivery diagram](NETWORK_ARCHITECTURE.md#software-delivery) and [run history](RUNTIME_SECURITY_EVIDENCE.md). Follow PR approval, Semgrep, Gitleaks, Trivy, isolated ZAP, GHCR, immutable digests and IAP. | The recorded successful GCP release used manual dispatch. Publication alone cannot prove deployment. |
+| 5 · AI security | Follow [local agent routes](NETWORK_ARCHITECTURE.md#local-ai-agents) and [hardening results](security/AI_AGENT_HARDENING.md). OpenCode 2.5.1 uses LiteLLM, virtual keys and guardrails. Gemini tool use was operator-confirmed. Mock tests exercise the gateway. | External models receive permitted content. Claude Code and Codex use separate proxies. T21 and T22 remain. |
+| 6 · Runtime security mitigations | Use [private ingress and monitoring diagrams](NETWORK_ARCHITECTURE.md), [incident evidence](INCIDENT_RESPONSE.md#local-investigation-rehearsal) and [runtime evidence](RUNTIME_SECURITY_EVIDENCE.md). Explain Shielded VM, IAP, NAT, WAF, Vault Agent, metrics and logs. | Distinguish the operator's SEV1 demonstration, the local Loki rehearsal and the deployed HTTPS smoke. Deployed DAST remains open. |
 
-## Local fallback on Windows
+## Rehearsal and live sequence
 
-Follow the [Developer Guide](DEVELOPER_GUIDE.md#2-local-setup) to start MongoDB, the API and Vite. Use an isolated development database, the default `student001` seed and a unique development password. Check the database URL and Vite origin if login fails. See [troubleshooting](../developer-hub/troubleshooting.md).
+Before class, follow [Windows access](../developer-hub/infrastructure.md#windows-demonstration-access) with the approved CA and strict TLS. Run `.\scripts\connect-uninet.ps1 -CaFile 'C:\path\to\approved-ca.crt' -OpenBrowser` in PowerShell. If TLS fails, use the offline fallback. Prepare the [local Loki fixture](INCIDENT_RESPONSE.md#local-investigation-rehearsal) in WSL shortly before the talk. Keep the local and forwarded Grafana tabs clearly labeled.
 
-The first request should return 401. The second logs in as the synthetic student and checks that the admin endpoint returns 403. Run these in a private PowerShell session. Keep credentials and the token off screen.
+### 0:00–2:00 · Working application
 
-```powershell
-curl.exe -i http://localhost:5001/api/users/me
+Slides 1–2. Open `https://uninet.test:8443`. Show the dashboard, a student's own records, a teacher's assigned course and the admin incident register. Use read-only views. Show [authorization tests](../back/test/authorization.test.js) and [grade access tests](../back/test/grades-access.test.js). **Say** “Authentication identifies the user. The API checks role and record ownership on each protected operation.” Offline, use the [local setup](DEVELOPER_GUIDE.md#2-local-setup) prepared beforehand or sanitized captures of all three views.
 
-$api = 'http://localhost:5001/api'
-$studentPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Development student password' -AsSecureString)).Password
-$login = Invoke-RestMethod -Method Post -Uri "$api/users/login" `
-  -ContentType 'application/json' `
-  -Body (@{ username = 'student001'; password = $studentPassword } | ConvertTo-Json)
-$token = $login.token
-try {
-  Invoke-RestMethod -Uri "$api/users/admin/users" `
-    -Headers @{ Authorization = "Bearer $token" }
-} catch {
-  [int]$_.Exception.Response.StatusCode
-}
-```
+### 2:00–4:00 · Pull request and delivery
 
-These are expected local responses. The current release record only claims the checks listed there.
+Slides 3–4. Open [approved PR #29](https://github.com/Oralbaev/secure-university-portal/pull/29), review and Checks, [delivery](https://github.com/Oralbaev/secure-university-portal/actions/runs/49130961561), GHCR package digests and the [release record](RUNTIME_SECURITY_EVIDENCE.md). Show the separate [skipped trigger](https://github.com/Oralbaev/secure-university-portal/actions/runs/49131454288) and [earlier manual run](https://github.com/Oralbaev/secure-university-portal/actions/runs/49121326094). **Say** “We publish the validated archives. Deployment verifies the current main commit and rechecks the artifact after approval.” Offline, use the release table, workflow files and screenshots of the review. Replace examples with newer verified runs only when available.
+
+### 4:00–7:00 · Web security and incident analysis
+
+Slide 6. Trace ModSecurity and OWASP CRS to the API. Open the [isolated CI triage](security/evidence/dast/TRIAGE.md) and [existing reports](security/DAST_AND_FUZZING.md). Open forwarded Grafana at `http://localhost:3000` → **UNINET security incidents**, Prometheus at `http://localhost:9090/alerts` → **UninetOpenCriticalIncidents**, and Alertmanager at `http://localhost:9093`. Use the redacted historical Telegram message. Switch to **local** Grafana at `http://127.0.0.1:13000/explore` → Loki and follow the [investigation](INCIDENT_RESPONSE.md#local-investigation-rehearsal). **Say** “The gauge tells us an active critical incident exists. We use the time window, incident ID and audit timeline to explain the response.” Offline, use the local fixture, alert rule and sanitized notification. Avoid generating a new alert.
+
+### 7:00–10:00 · Coding AI security
+
+Slide 5. Pre-run `make agent-verify`, `bash scripts/agents/test-guardrails.sh` and `make agent-smoke` in WSL and show only their summaries. With explicit permission for the external service, use `make agent-gemini`. Ask “Explain the purpose of a university course code in one sentence.” Then ask “Read course.txt and return only the synthetic course code.” Show the tool result and the [gateway policy](../docker/agents/litellm/guardrails/policy.py). A second terminal can run `make gateway-logs` during the demo. Silence is expected for ordinary allowed requests.
+
+**Say** “Direct injection comes from user instructions. Indirect injection can arrive through a file or tool result. Some findings block a request, while injection indicators are logged for review. Sandbox limits still apply when the model receives allowed content.” Explain read-only root, isolated workspace, limited egress, virtual key expiry and human patch review. Exit OpenCode and run `make agent-stop`. Offline, use `make agent-demo` with cached images and the configured mock. Its fixed response cannot demonstrate live tool use. Keep a sanitized prior tool screenshot.
+
+Close by naming what remains unverified. Stop the local rehearsal containers as described in the incident guide. Close the tunnel when finished.
+
+## Release checklist after review
+
+1. **Human** — inspect the selected diff and untracked files. Exclude machine settings, credentials, logs, prompt packs and unrelated local edits. After approval, commit on a feature branch, push it and open a PR. Disclose AI assistance.
+2. **Reviewer and CI** — get independent approval on the latest commit and the `security-reviewed` label. Verify the agent policy, quality, security, documentation, container delivery and applicable agent and production contracts. Resolve failures before merge.
+3. **Maintainer** — check [environment and repository settings](../developer-hub/infrastructure.md#confirm-automatic-deployment), WIF identity, verified SSH host key, current eligible receipt and recovery plan. Enable publication and deployment only for an authorized release window. Merge through the protected PR.
+4. **Automatic** — verify the main push publishes validated GHCR archives and `container-release`. Confirm the subsequent `workflow_run` verifies the same tip and delivery. **Independent reviewer** — examine release identity and approve the production job.
+5. **Automatic and operator** — verify both jobs, readiness, HTTPS and headers, then match both running digest references, receipt and manifest. Preserve approval, run IDs, attempts, ZIPs and independently recorded hashes before expiry. Reopen the portal and monitoring tabs. Review [deployed assessment scope](../developer-hub/infrastructure.md#separate-passive-dast-proposal) separately.
+6. **On failure** — pause further releases. Preserve the pending marker, current and previous receipts and sanitized evidence. A failed smoke can leave the candidate active. An authorized administrator follows [recovery instructions](../developer-hub/infrastructure.md#interrupted-deployment-and-recovery) for the recorded operation and eligible target. Use `sudo /usr/local/sbin/uninet-deploy --rollback` only after approval and data compatibility review. Recheck identity, smoke and monitoring. Image rollback does not restore database contents.
