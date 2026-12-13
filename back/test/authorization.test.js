@@ -12,7 +12,7 @@ const authorize = (user) => {
       this.statusCode = code
       return this
     },
-    send(body) {
+    json(body) {
       this.body = body
       return this
     },

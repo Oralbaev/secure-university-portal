@@ -1,14 +1,23 @@
-const passport = require('passport')
+const authenticateUser = require('./authenticateUser')
 const ROLES = require('../../modules/users/helpers/roles')
 
 const requireAdmin = [
-  passport.authenticate('user-jwt', { session: false }),
+  authenticateUser,
   (req, res, next) => {
     if (!req.user || req.user.isDeleted) {
-      return res.status(401).send('Unauthorized request')
-    } else if (req.user.role !== ROLES.ADMIN) {
-      return res.status(403).send('Forbidden request')
+      return res.status(401).json({
+        status: 'error',
+        message: 'Unauthorized request'
+      })
     }
+
+    if (req.user.role !== ROLES.ADMIN) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Forbidden request'
+      })
+    }
+
     return next()
   }
 ]

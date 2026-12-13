@@ -8,7 +8,9 @@ on:
       - 'docker/**'
       - 'infrastructure/vault/**'
       - 'scripts/deploy.sh'
+      - 'scripts/delivery/**'
       - 'scripts/gcp/**'
+      - '.github/workflows/container-delivery.yml'
       - '.github/workflows/production-contract.yml'
       - '.github/workflows/deploy-gcp.yml'
   workflow_dispatch:
@@ -29,6 +31,10 @@ jobs:
           node-version: 22
       - name: Test release verification
         run: node --test scripts/gcp/release-run.test.cjs
+      - name: Test delivery gates and evidence
+        run: node --test scripts/delivery/*.test.cjs
+      - name: Test Vault SecretID rotation
+        run: node --test infrastructure/vault/setup.test.cjs
       - name: Validate production composition and deployment behavior
         env:
           UNINET_TEST_COMPOSE: '1'

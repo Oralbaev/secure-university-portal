@@ -115,3 +115,26 @@ test('unpaired UTF-16 surrogates are replaced before header generation', () => {
   assert.equal(sanitizeFileName('\uD800'), '_')
   assert.equal(sanitizeFileName('a\uD800b.pdf'), 'a_b.pdf')
 })
+
+test('filename normalization remains idempotent after trimming and truncation', () => {
+  assert.equal(sanitizeFileName('. !'), '!')
+  assert.equal(sanitizeFileName('. . !'), '!')
+  assert.equal(sanitizeFileName('. . '), 'file')
+
+  for (const input of [
+    'a'.repeat(254) + ' b',
+    'a'.repeat(254) + '😀',
+    'a'.repeat(250) + '😀.pdf',
+    'a'.repeat(250) + '.12345678😀'
+  ]) {
+    const safe = sanitizeFileName(input)
+
+    assert.ok(safe.length <= 255)
+    assert.equal(safe, safe.trim())
+    assert.equal(sanitizeFileName(safe), safe)
+    assert.doesNotThrow(() => contentDisposition(safe))
+  }
+
+  const stem = 'a'.repeat(249) + '😀'
+  assert.equal(sanitizeFileName(stem + 'more.pdf'), stem + '.pdf')
+})
