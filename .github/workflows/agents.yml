@@ -1,0 +1,108 @@
+name: AI agent gateway
+
+on:
+  pull_request:
+    paths:
+      - 'compose.agents*.yaml'
+      - 'docker/agents/**'
+      - 'scripts/agents/**'
+      - 'Makefile'
+      - '.env.agents.example'
+      - '.gitleaks.toml'
+      - '.github/workflows/agents.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'compose.agents*.yaml'
+      - 'docker/agents/**'
+      - 'scripts/agents/**'
+      - 'Makefile'
+      - '.env.agents.example'
+      - '.gitleaks.toml'
+      - '.github/workflows/agents.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    name: Agent compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the gateway composition
+        run: |
+          docker compose --env-file .env.agents.example -f compose.agents.yaml config --quiet
+          docker compose --env-file .env.agents.example \
+            --profile sandbox -f compose.agents.yaml config --quiet
+          docker compose --env-file .env.agents.example \
+            -f compose.agents.yaml -f compose.agents.ci.yaml config --quiet
+      - name: Validate the agent shortcuts
+        run: make help >/dev/null
+
+  sandbox-contract:
+    name: Sandbox contract and offline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the sandbox contract
+        run: scripts/agents/verify-sandbox.sh
+      - name: Run backend and frontend checks offline
+        run: scripts/agents/test-project.sh --no-prep
+
+  cli-sandbox-contract:
+    name: Claude and Codex sandbox contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the Claude sandbox
+        run: scripts/agents/verify-cli-sandbox.sh --tool claude
+      - name: Verify the Codex sandbox
+        run: scripts/agents/verify-cli-sandbox.sh --tool codex
+
+  sandbox-e2e:
+    name: OpenCode mock end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run OpenCode through the mock gateway
+        run: scripts/agents/smoke-opencode.sh
+
+  guardrail-unit:
+    name: Guardrail unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test detectors and policy
+        run: |
+          python3 -m unittest discover \
+            -s docker/agents/litellm/guardrails \
+            -t docker/agents/litellm \
+            -p 'test_*.py'
+
+  gateway-integration:
+    name: Gateway guardrail integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test guardrails, fail-closed behavior and spend
+        run: bash scripts/agents/test-guardrails.sh

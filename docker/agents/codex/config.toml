@@ -1,0 +1,39 @@
+# Codex CLI configuration for the isolated UNINET sandbox.
+#
+# This file is mounted read-only inside CODEX_HOME, so the agent cannot change
+# the login method or redirect the provider. The container and the per-tool
+# egress proxy are the real boundary.
+#
+# Native subscription login only: Codex keeps its own ChatGPT login and refreshes
+# it. No API key and no LiteLLM gateway are involved.
+
+forced_login_method = "chatgpt"
+cli_auth_credentials_store = "file"
+web_search = "disabled"
+approval_policy = "never"
+allow_login_shell = false
+
+# The container is the sandbox. Codex's own sandbox is disabled so it does not
+# try to create nested namespaces inside the hardened container, and approvals
+# are off because the container plus the egress allowlist are the boundary.
+# Never run this configuration outside the sandbox.
+sandbox_mode = "danger-full-access"
+
+[history]
+# Keep transcripts out of the credential bind mount.
+persistence = "none"
+
+[analytics]
+enabled = false
+
+[otel]
+exporter = "none"
+log_user_prompt = false
+
+[feedback]
+enabled = false
+
+[shell_environment_policy]
+# Do not pass provider keys or unrelated host environment into tool processes.
+inherit = "core"
+ignore_default_excludes = false

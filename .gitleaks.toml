@@ -1,0 +1,86 @@
+# Gitleaks configuration for the UNINET repository.
+# Keep AI provider, gateway and agent credentials covered as the local
+# developer-tooling stack is added. Synthetic keys in tests are generated at
+# runtime; do not commit real or fake key fixtures to this repository.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "litellm-master-key"
+description = "LiteLLM master/admin key"
+regex = '''(?i)\bLITELLM_MASTER_KEY\b\s*[:=]\s*["']?(sk-[A-Za-z0-9_-]{16,})'''
+secretGroup = 1
+keywords = ["litellm_master_key", "master_key"]
+tags = ["key", "litellm", "ai"]
+
+[[rules]]
+id = "litellm-salt-key"
+description = "LiteLLM database encryption salt key"
+regex = '''(?i)\bLITELLM_SALT_KEY\b\s*[:=]\s*["']?(sk-[A-Za-z0-9_-]{16,})'''
+secretGroup = 1
+keywords = ["litellm_salt_key", "salt_key"]
+tags = ["key", "litellm", "ai"]
+
+[[rules]]
+id = "litellm-virtual-key"
+description = "LiteLLM virtual key or agent credential"
+regex = '''(?i)\b(?:LITELLM_API_KEY|LITELLM_PROXY_API_KEY|ANTHROPIC_AUTH_TOKEN)\b\s*[:=]\s*["']?(sk-[A-Za-z0-9_-]{16,})'''
+secretGroup = 1
+keywords = ["litellm_api_key", "litellm_proxy_api_key", "anthropic_auth_token"]
+tags = ["key", "litellm", "agent", "ai"]
+
+[[rules]]
+id = "deepseek-api-key"
+description = "DeepSeek API key assignment"
+regex = '''(?i)\bDEEPSEEK_API_KEY\b\s*[:=]\s*["']?(sk-[A-Za-z0-9_-]{16,})'''
+secretGroup = 1
+keywords = ["deepseek_api_key"]
+tags = ["key", "deepseek", "ai"]
+
+[[rules]]
+id = "anthropic-api-key"
+description = "Anthropic API key"
+regex = '''\bsk-ant-(?:api[0-9]+-)?[A-Za-z0-9_-]{20,}'''
+keywords = ["sk-ant-", "anthropic"]
+tags = ["key", "anthropic", "ai"]
+
+[[rules]]
+id = "openai-api-key"
+description = "OpenAI project, service-account or legacy API key"
+regex = '''\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}'''
+entropy = 3.5
+keywords = ["sk-", "openai"]
+tags = ["key", "openai", "ai"]
+
+[[rules]]
+id = "generic-ai-provider-key"
+description = "Generic AI provider key assignment"
+regex = '''(?i)\b(?:OPENAI|ANTHROPIC|DEEPSEEK|LITELLM|GEMINI|GOOGLE|MISTRAL|GROQ|OPENROUTER|TOGETHER|FIREWORKS|COHERE|AZURE_OPENAI)_(?:API_)?KEY\b\s*[:=]\s*["']?([A-Za-z0-9_-]{16,})'''
+secretGroup = 1
+keywords = ["api_key", "openai", "anthropic", "deepseek", "litellm", "gemini", "mistral", "groq", "openrouter"]
+tags = ["key", "ai"]
+
+[[rules]]
+id = "ai-provider-bearer-token"
+description = "AI provider key in an Authorization Bearer header"
+regex = '''(?i)\bAuthorization\b\s*:\s*Bearer\s+(sk-[A-Za-z0-9_-]{20,})'''
+secretGroup = 1
+keywords = ["authorization", "bearer"]
+tags = ["key", "ai"]
+
+[allowlist]
+description = "Documentation placeholders and synthetic examples only"
+regexes = [
+  '''sk-(?:change-me|example|placeholder|redacted|replace-me|your-key|test-key|verify-sandbox)[A-Za-z0-9_-]*''',
+]
+stopwords = [
+  "change-me",
+  "changeme",
+  "example",
+  "placeholder",
+  "redacted",
+  "replace-me",
+  "your-key",
+  "test-key",
+]

@@ -2,7 +2,8 @@
 
 This plan describes how the UNINET team detects, triages, contains, recovers
 from and reviews security incidents. It applies to the application, the
-container stack, the edge WAF and the local monitoring tier.
+container stack, the edge WAF, the local monitoring tier and the local AI
+developer-tooling stack (gateway, sandbox and agent).
 
 The plan uses synthetic development data only. Never copy real student records,
 passwords, tokens or secret values into incident notes, tickets, screenshots or
@@ -24,9 +25,9 @@ or availability. When unsure, start one level higher and downgrade after triage.
 
 | Severity | Definition | Examples | Initial response | Update cadence |
 |---|---|---|---|---|
-| **SEV1 Critical** | Confirmed or imminent compromise of credentials, signing secrets, the host runtime or a large set of student records; or a full outage. | JWT secret leaked, host/container breakout, administrator account takeover, database exposed, WAF bypass leading to data access. | Start immediately. Assign an incident commander, isolate affected systems and preserve evidence. | Every 30 minutes until contained. |
-| **SEV2 High** | Confirmed unauthorized access to a limited data set, a working exploit against a privileged route, or sustained degradation. | One student's grades exposed, token replay, container image compromise, monitoring compromise with secret exposure. | Start within 1 hour. Contain the path and validate scope. | Every 2 hours until contained. |
-| **SEV3 Medium** | Suspicious activity or a limited control gap without confirmed sensitive-data impact. | Repeated failed logins, WAF alert spike, log-injection attempt, TLS misconfiguration without evidence of interception. | Triage the same business day. | Daily until resolved. |
+| **SEV1 Critical** | Confirmed or imminent compromise of credentials, signing secrets, the host runtime or a large set of student records; or a full outage. | JWT secret leaked, host/container breakout, AI agent container escape, administrator account takeover, database exposed, WAF bypass leading to data access. | Start immediately. Assign an incident commander, isolate affected systems and preserve evidence. | Every 30 minutes until contained. |
+| **SEV2 High** | Confirmed unauthorized access to a limited data set, a working exploit against a privileged route, or sustained degradation. | One student's grades exposed, token replay, container image compromise, monitoring compromise with secret exposure, stolen AI gateway or provider key, confirmed guardrail bypass with exfiltration. | Start within 1 hour. Contain the path and validate scope. | Every 2 hours until contained. |
+| **SEV3 Medium** | Suspicious activity or a limited control gap without confirmed sensitive-data impact. | Repeated failed logins, WAF alert spike, log-injection attempt, TLS misconfiguration without evidence of interception, repeated blocked agent prompts or an unusual local AI spend pattern. | Triage the same business day. | Daily until resolved. |
 | **SEV4 Low** | Policy deviation, low-impact finding or a failed attempt that was blocked. | Single blocked SQLi probe, expired local certificate warning, benign scanner traffic. | Triage within two business days. | At resolution. |
 
 Open critical incidents are counted by `uninet_incidents_open{severity="sev1"}`
@@ -55,6 +56,8 @@ assigned at the start of a SEV1 or SEV2.
 | Audit log | Sign-ins, account/role changes, grade/enrollment changes, incident changes | Admin **Audit log** page or `/api/audit` |
 | WAF audit log | Blocked SQLi/XSS/traversal and anomaly scores | `docker compose logs waf` (JSON, `AHZ` parts) |
 | DAST and fuzzing | New High/Medium findings, server errors, transport failures | `security-reports/` (local), committed sanitized evidence |
+| AI gateway spend and guardrail logs | Blocked credential, exfiltration or malicious-code requests; spend spikes; budget or rate-limit events | `docker compose --env-file .env.agents -f compose.agents.yaml logs litellm`; LiteLLM spend logs and `/key/info` (local, once the AI stack is enabled) |
+| AI agent container | Agent commands, sandbox events and workspace changes; prompt content is not logged by design | `docker compose --env-file .env.agents -f compose.agents.yaml logs opencode`; exported patch and container metadata under the local agent workspace (once the AI stack is enabled) |
 | User or staff report | Unexpected account activity, missing data, browser warnings | Direct report to the security lead |
 
 ## 5. Lifecycle
@@ -87,14 +90,18 @@ and the audit log.
   and uploads. Use targeted `docker compose stop`/`rm` only after evidence is
   preserved.
 - Record who collected each artifact, when, and where it is stored.
+- AI agent prompts, tool output and workspace files can contain source code or
+  secrets. Keep them private, preserve only what is needed, and never paste them
+  into a ticket or chat.
 - Delete evidence when the retention period ends, unless a legal or policy
   requirement says otherwise.
 
 ## 7. Runbooks by threat
 
-These map to the T1–T20 threats in
-[ARCHITECTURE_AND_THREAT_MODEL.md](ARCHITECTURE_AND_THREAT_MODEL.md). Use the
-specific steps that match the observed behavior.
+These map to the T1–T20 application threats in
+[ARCHITECTURE_AND_THREAT_MODEL.md](ARCHITECTURE_AND_THREAT_MODEL.md), plus
+T21–T22 for the local AI developer-tooling stack. Use the specific steps that
+match the observed behavior.
 
 | ID | Scenario | First actions | Containment and recovery |
 |---|---|---|---|
@@ -118,6 +125,8 @@ specific steps that match the observed behavior.
 | T18 | Monitoring compromise | Isolate Grafana, Prometheus, Alertmanager, Loki, Alloy and cAdvisor; preserve their logs. | Rotate the Grafana admin password, Telegram bot token and any app secrets visible to the monitoring tier, rebuild containers and review dashboards/datasources. |
 | T19 | TLS misconfiguration | Check the certificate chain, hostname, expiry, redirect and cipher policy. | Replace the certificate, enforce redirect/HSTS, verify with an external TLS check and rotate credentials if interception is plausible. |
 | T20 | Secrets exposed at runtime | Check compose defaults, container environment, `docker inspect` access and the socket proxy. | Rotate the JWT key and admin passwords, remove defaults, add a secret manager and restrict inspection to trusted operators. |
+| T21 | AI gateway virtual key leaked or spend spike | Identify the key alias, owner, model, spend, source IP and request IDs. Preserve spend rows and sanitized gateway logs before changing anything. | Block the key with `scripts/agents/revoke-key.sh` (add `--delete` to remove it), lower the budget, rotate provider or master keys if exposure is possible, review guardrail events, notify the owner and add a rule or test. Treat a stolen provider key as SEV2. For a Claude/Codex subscription token, sign out at the provider, remove the credential bind mount with `scripts/agents/remove-credentials.sh --tool <tool> --force`, and review the per-tool egress proxy logs. |
+| T22 | AI agent malicious action, guardrail bypass or sandbox escape attempt | Stop the sandbox with `docker compose --env-file .env.agents -f compose.agents.yaml stop opencode` (or `claude`/`codex`); do not delete it yet. Export the workspace with `scripts/agents/export-patch.sh` if it still exists. Preserve gateway, egress proxy and sandbox logs, check mounts, capabilities, networks and blocked guardrail events, and escalate to T12 immediately if host escape is credible. | Remove and recreate the sandbox from a clean image, rotate any exposed key with `scripts/agents/revoke-key.sh`, confirm the boundaries with `scripts/agents/verify-sandbox.sh` or `scripts/agents/verify-cli-sandbox.sh --tool claude` / `--tool codex`, add a regression test, and update the guardrail, allowlist or protected-path policy. |
 
 ## 8. Communication
 
@@ -138,6 +147,8 @@ days for SEV3. Record:
 - timeline of detection, containment, recovery and closure;
 - root cause and the control that failed or was missing;
 - what detection did or did not catch;
+- for AI tooling incidents, whether the sandbox boundary held, the guardrail
+  detected or missed the request, and the spend/key audit trail was complete;
 - data and systems affected, with sanitized scope;
 - actions with an owner and due date;
 - whether the severity was correct.

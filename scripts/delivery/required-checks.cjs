@@ -2,8 +2,8 @@ const { setTimeout: wait } = require('node:timers/promises');
 
 const required = {
   'quality.yml': ['Backend tests', 'Frontend lint and build'],
-  'security.yml': ['Secret scan', 'Semgrep Community Edition', 'npm audit (back)', 'npm audit (front)',
-    'npm audit (developer-hub)', 'Security reports'],
+  'security.yml': ['Secret scan', 'Agent policy tests', 'Semgrep Community Edition', 'npm audit (back)',
+    'npm audit (front)', 'npm audit (developer-hub)', 'Security reports'],
   'developer-hub.yml': ['Developer Hub build'],
 };
 
