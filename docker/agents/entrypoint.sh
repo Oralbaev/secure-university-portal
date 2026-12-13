@@ -11,8 +11,8 @@ die() {
   exit 64
 }
 
-[ "$(id -u)" = "1000" ] || die "must run as uid 1000"
-[ "$(id -g)" = "1000" ] || die "must run as gid 1000"
+[ "$(id -u)" = "${AGENT_UID:-1000}" ] || die "must run as uid ${AGENT_UID:-1000}"
+[ "$(id -g)" = "${AGENT_GID:-1000}" ] || die "must run as gid ${AGENT_GID:-1000}"
 
 # The sandbox must never be able to talk to the host daemon.
 if [ -S /var/run/docker.sock ] || [ -S /run/docker.sock ]; then

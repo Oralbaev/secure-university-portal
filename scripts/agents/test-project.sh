@@ -10,19 +10,22 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
 STATE_ROOT=${UNINET_AGENT_STATE:-$HOME/.local/share/uninet-agents}
 WORKSPACE=${AGENT_WORKSPACE:-$STATE_ROOT/workspace}
 NO_PREP=0
+PROJECT_NAME=${AGENT_TEST_PROJECT:-uninet-agents-test}
 
-if [ -f "$REPO_ROOT/.env.agents" ]; then
-  ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents}
-else
-  ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents.example}
-fi
+# Contract/project tests use the placeholder env and an isolated project by
+# default, so a real gateway (and its database volume) is never touched.
+ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents.example}
+# The sandbox reaches litellm over the Compose network; this only keeps the
+# loopback publish from colliding with a running gateway.
+LITELLM_PORT=${AGENT_TEST_PORT:-4402}
+export LITELLM_PORT
 
 usage() {
   cat >&2 <<'EOF'
 Usage: scripts/agents/test-project.sh [options]
 
 Options:
-  --env-file FILE   Compose env file (default: .env.agents, else the example).
+  --env-file FILE   Compose env file (default: .env.agents.example).
   --workspace DIR   Workspace directory (default: ~/.local/share/uninet-agents/workspace).
   --no-prep         Reuse the existing workspace instead of recreating it.
   -h, --help        Show this help.
@@ -39,10 +42,13 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-[ "$(id -u)" = "1000" ] || {
-  echo "test-project.sh: this sandbox maps the repository owner as uid 1000" >&2
+[ "$(id -u)" != "0" ] || {
+  echo "test-project.sh: do not run as root; the sandbox mirrors your uid/gid" >&2
   exit 1
 }
+AGENT_UID=$(id -u)
+AGENT_GID=$(id -g)
+export AGENT_UID AGENT_GID
 [ -f "$ENV_FILE" ] || {
   echo "test-project.sh: missing $ENV_FILE" >&2
   exit 1
@@ -51,17 +57,18 @@ done
 export AGENT_WORKSPACE="$WORKSPACE"
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$REPO_ROOT/compose.agents.yaml" "$@"
+  docker compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
+    -f "$REPO_ROOT/compose.agents.yaml" "$@"
 }
 
 cleanup() {
-  compose stop -t 5 mongo-test >/dev/null 2>&1 || true
-  compose rm -f mongo-test >/dev/null 2>&1 || true
+  compose --profile sandbox down -v --remove-orphans >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 if [ "$NO_PREP" = 0 ]; then
-  "$SCRIPT_DIR/run.sh" --env-file "$ENV_FILE" --workspace "$WORKSPACE" --prepare-only
+  "$SCRIPT_DIR/run.sh" --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
+    --workspace "$WORKSPACE" --prepare-only
 fi
 
 compose build opencode

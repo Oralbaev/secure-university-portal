@@ -36,7 +36,33 @@ jobs:
         run: |
           docker compose --env-file .env.agents.example -f compose.agents.yaml config --quiet
           docker compose --env-file .env.agents.example \
+            --profile sandbox -f compose.agents.yaml config --quiet
+          docker compose --env-file .env.agents.example \
             -f compose.agents.yaml -f compose.agents.ci.yaml config --quiet
+
+  sandbox-contract:
+    name: Sandbox contract and offline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the sandbox contract
+        run: scripts/agents/verify-sandbox.sh
+      - name: Run backend and frontend checks offline
+        run: scripts/agents/test-project.sh --no-prep
+
+  sandbox-e2e:
+    name: OpenCode mock end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run OpenCode through the mock gateway
+        run: scripts/agents/smoke-opencode.sh
 
   guardrail-unit:
     name: Guardrail unit tests

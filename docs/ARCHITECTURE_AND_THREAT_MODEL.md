@@ -233,10 +233,10 @@ deployed portal. Their threats are tracked separately so the application totals,
 bands and heat maps above stay stable. Incident steps are T21–T22 in
 [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
 
-| ID | STRIDE | Primary asset | L | I | Score | Band | Rationale | Existing and planned controls |
+| ID | STRIDE | Primary asset | L | I | Score | Band | Rationale | Implemented controls |
 |---|---|---|---|---|---|---|---|---|
-| T21 | Information disclosure / Tampering | AI gateway virtual key, provider key and spend | 2 | 4 | 8 | Medium | A leaked virtual key can be replayed from outside the sandbox, while a stolen provider or master key can spend money and reach model data. The gateway is local and loopback-only, but keys can leak through prompts, logs or a compromised agent. | Existing: local LiteLLM/Postgres gateway, scoped virtual keys, team/key budgets, rate limits, spend logs, prompt-content logging off, guardrail and protected gateway paths. Planned: isolated agent network and sandbox. |
-| T22 | Tampering / Elevation of privilege | Agent workspace and host/container boundary | 3 | 4 | 12 | High | Prompt injection or model-generated commands can modify the workspace, attempt credential access or try to escape the container. The workspace is untrusted and the host Docker daemon is root-equivalent. | Existing: guardrail, local gateway spend/audit trail and protected sandbox paths. Planned: non-root/read-only sandbox, dropped capabilities, no host credentials or Docker socket, internal-only network and negative tests. |
+| T21 | Information disclosure / Tampering | AI gateway virtual key, provider key and spend | 2 | 4 | 8 | Medium | A leaked virtual key can be replayed from outside the sandbox, while a stolen provider or master key can spend money and reach model data. The gateway is local and loopback-only, but keys can leak through prompts, logs or a compromised agent. | Local LiteLLM/Postgres gateway on loopback, scoped virtual keys with budgets/limits/lifetime, spend logs without prompt content, redacted key info, guardrail, protected gateway paths, isolated `ai-internal` sandbox network, and end-to-end spend/revocation checks. |
+| T22 | Tampering / Elevation of privilege | Agent workspace and host/container boundary | 3 | 4 | 12 | High | Prompt injection or model-generated commands can modify the workspace, attempt credential access or try to escape the container. The workspace is untrusted and the host Docker daemon is root-equivalent. | Guardrail, local spend/audit trail, protected sandbox paths, non-root read-only sandbox with dropped capabilities, tmpfs home, no host credentials or Docker socket, internal-only network, trusted-config patch export and negative tests (`verify-sandbox.sh`). |
 
 ## 7. Numeric threat model — residual pass
 
@@ -350,13 +350,13 @@ Residual likelihood anchors:
 
 ### 7.7 AI developer-tooling residual risk
 
-These are the expected residual ratings after the planned local AI tooling is
-implemented. They are not claims about the current repository state.
+These are the residual ratings for the implemented local AI tooling. They are
+not claims about any deployment outside the local gateway and sandbox.
 
 | ID | Residual | Why accepted now | Required follow-up |
 |---|---|---|---|
-| T21 | Medium 8 | The gateway is local and loopback-only, and keys are scoped and budgeted; a leaked key still needs the sandbox network or a local operator to be useful. | Complete the sandbox build, verify key scoping and spend logging end to end, and rehearse key revocation. |
-| T22 | High 12 | The sandbox reduces host impact but rootful Docker and the host `docker` group remain root-equivalent; prompt injection is inherent to the tool. | Complete the sandbox and negative tests, then add rootless Docker/gVisor or VM isolation for high-assurance runs. |
+| T21 | Medium 8 | The gateway is local and loopback-only, and keys are scoped and budgeted; a leaked key still needs the sandbox network or a local operator to be useful. | Monitor spend, rotate provider/master keys on suspected exposure, and rehearse revocation using the T21 runbook. |
+| T22 | High 12 | The sandbox reduces host impact but rootful Docker and the host `docker` group remain root-equivalent; prompt injection is inherent to the tool. | Add rootless Docker/gVisor or VM isolation for high-assurance runs and keep the negative tests current. |
 
 ## 8. Security requirements derived from the model
 

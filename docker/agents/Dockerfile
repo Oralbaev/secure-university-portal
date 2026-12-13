@@ -11,6 +11,11 @@ ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f
 FROM ${NODE_IMAGE}
 
 ARG OPENCODE_VERSION=2.5.1
+# The sandbox runs as the invoking host user so the bind-mounted workspace is
+# writable without host chown. Local development is 1000; GitHub runners are
+# 1001. Compose and the scripts pass these through.
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
 
 ENV NODE_ENV=development \
     NPM_CONFIG_AUDIT=false \
@@ -44,11 +49,19 @@ RUN npm_config_cache=/tmp/npm-cache \
 COPY entrypoint.sh /usr/local/bin/agent-entrypoint.sh
 
 RUN chmod 0555 /usr/local/bin/agent-entrypoint.sh \
-    && mkdir -p /workspace /home/agent \
-    && chown 1000:1000 /workspace /home/agent
+    && set -eu; \
+       if ! getent group "${AGENT_GID}" >/dev/null; then \
+         groupadd --gid "${AGENT_GID}" agent; \
+       fi; \
+       if ! getent passwd "${AGENT_UID}" >/dev/null; then \
+         useradd --uid "${AGENT_UID}" --gid "${AGENT_GID}" \
+           --home-dir /home/agent --shell /bin/bash agent; \
+       fi; \
+       mkdir -p /workspace /home/agent; \
+       chown "${AGENT_UID}:${AGENT_GID}" /workspace /home/agent
 
-# The official node image already defines uid/gid 1000. Never run as root.
-USER 1000:1000
+# Never run as root. The uid/gid matches the host owner of the workspace.
+USER ${AGENT_UID}:${AGENT_GID}
 
 WORKDIR /workspace
 

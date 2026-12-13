@@ -83,11 +83,22 @@ node --test scripts/security/agent-policy.test.cjs
 bash scripts/security/gitleaks-selftest.sh
 ```
 
-Gateway and guardrail changes also run the **AI agent gateway** workflow:
-Compose config validation, Python detector tests, and a Docker integration test
-covering blocked credentials/exfiltration, log-only injection, fail-closed
-behavior, deterministic spend and key revocation. The integration test uses a
-local mock provider and no real API key.
+Gateway, sandbox and guardrail changes also run the **AI agent gateway**
+workflow (`agents.yml`):
+
+- Compose validation, including the `sandbox` profile;
+- Python detector tests and a Docker integration test covering blocked
+  credentials/exfiltration, log-only injection, fail-closed behavior,
+  deterministic spend and key revocation;
+- the sandbox contract (`verify-sandbox.sh`), including network isolation,
+  mounts, capabilities and patch-export safety;
+- offline backend tests through `mongo-test` and the frontend lint/build;
+- an OpenCode → LiteLLM end-to-end smoke test against the mock provider.
+
+The workflow uses no provider key and never calls DeepSeek. It is
+local-tooling evidence and does **not** gate portal releases or GHCR
+publication. The full local commands are in the
+[AI agent sandbox guide](./ai-agents.md).
 
 ### Offline review
 

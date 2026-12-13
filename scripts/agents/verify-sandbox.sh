@@ -12,13 +12,16 @@ STATE_ROOT=${UNINET_AGENT_STATE:-$HOME/.local/share/uninet-agents}
 WORKSPACE=${AGENT_WORKSPACE:-$STATE_ROOT/workspace}
 IMAGE=uninet-agents-opencode:2.5.1
 CONTAINER="uninet-agent-verify-$$"
+PROJECT_NAME=${AGENT_VERIFY_PROJECT:-uninet-agents-verify}
 FAILURES=0
 
-if [ -f "$REPO_ROOT/.env.agents" ]; then
-  ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents}
-else
-  ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents.example}
-fi
+# The contract test uses the placeholder env by default and an isolated
+# project, so it never touches a real gateway (or its database volume).
+ENV_FILE=${AGENT_ENV_FILE:-$REPO_ROOT/.env.agents.example}
+# The sandbox reaches litellm over the Compose network; this only keeps the
+# loopback publish from colliding with a running gateway.
+LITELLM_PORT=${AGENT_VERIFY_PORT:-4401}
+export LITELLM_PORT
 
 pass() { printf 'ok   %s\n' "$*"; }
 fail() { printf 'FAIL %s\n' "$*" >&2; FAILURES=$((FAILURES + 1)); }
@@ -46,20 +49,23 @@ check_exit() {
 }
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$REPO_ROOT/compose.agents.yaml" "$@"
+  docker compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
+    -f "$REPO_ROOT/compose.agents.yaml" "$@"
 }
 
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-  compose stop -t 5 mongo-test >/dev/null 2>&1 || true
-  compose rm -f mongo-test >/dev/null 2>&1 || true
+  compose --profile sandbox down -v --remove-orphans >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-[ "$(id -u)" = "1000" ] || {
-  echo "verify-sandbox.sh: this sandbox maps the repository owner as uid 1000" >&2
+[ "$(id -u)" != "0" ] || {
+  echo "verify-sandbox.sh: do not run as root; the sandbox mirrors your uid/gid" >&2
   exit 1
 }
+AGENT_UID=$(id -u)
+AGENT_GID=$(id -g)
+export AGENT_UID AGENT_GID
 
 [ -f "$ENV_FILE" ] || {
   echo "verify-sandbox.sh: missing $ENV_FILE" >&2
@@ -71,7 +77,7 @@ export AGENT_WORKSPACE="$WORKSPACE"
 echo "== compose syntax =="
 check_ok "compose config is valid" compose config --quiet
 check_ok "CI overlay stays valid" \
-  docker compose --env-file "$ENV_FILE" \
+  docker compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
     -f "$REPO_ROOT/compose.agents.yaml" \
     -f "$REPO_ROOT/compose.agents.ci.yaml" config --quiet
 
@@ -84,8 +90,8 @@ fi
 echo "== image =="
 compose build opencode
 version=$(
-  docker run --rm --network none --user 1000:1000 --read-only \
-    --tmpfs /tmp --tmpfs /home/agent:rw,uid=1000,gid=1000,mode=0700 \
+  docker run --rm --network none --user "$AGENT_UID:$AGENT_GID" --read-only \
+    --tmpfs /tmp --tmpfs "/home/agent:rw,uid=$AGENT_UID,gid=$AGENT_GID,mode=0700" \
     -e HOME=/home/agent \
     --entrypoint /usr/local/bin/opencode "$IMAGE" --version 2>/dev/null
 )
@@ -94,21 +100,22 @@ if [ "$version" = "opencode v2.5.1" ]; then pass "OpenCode is exactly v2.5.1"; e
 fi
 
 echo "== workspace =="
-"$SCRIPT_DIR/run.sh" --env-file "$ENV_FILE" --workspace "$WORKSPACE" --prepare-only
+"$SCRIPT_DIR/run.sh" --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
+  --workspace "$WORKSPACE" --prepare-only
 
 echo "== services =="
 compose up -d --wait litellm mongo-test
 
-docker compose --env-file "$ENV_FILE" -f "$REPO_ROOT/compose.agents.yaml" \
-  run -d --rm --name "$CONTAINER" --no-deps \
+compose run -d --rm --name "$CONTAINER" --no-deps \
   -e LITELLM_API_KEY=sk-verify-sandbox opencode sleep 900 >/dev/null
 
 echo "== docker inspect =="
-node - "$CONTAINER" "$WORKSPACE" "$REPO_ROOT/docker/agents/opencode/opencode.json" <<'NODE'
+node - "$CONTAINER" "$WORKSPACE" "$REPO_ROOT/docker/agents/opencode/opencode.json" "$AGENT_UID:$AGENT_GID" "$PROJECT_NAME" <<'NODE'
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 
-const [name, workspace, configPath] = process.argv.slice(2)
+const [name, workspace, configPath, identity, project] = process.argv.slice(2)
+const [uid, gid] = identity.split(':')
 const info = JSON.parse(execFileSync('docker', ['inspect', name], { encoding: 'utf8' }))[0]
 const c = info.Config
 const h = info.HostConfig
@@ -119,7 +126,7 @@ const ok = (desc, cond) => {
   else { console.error(`FAIL ${desc}`); failures += 1 }
 }
 
-ok('runs as 1000:1000', c.User === '1000:1000')
+ok(`runs as ${identity}`, c.User === identity)
 ok('root filesystem is read-only', h.ReadonlyRootfs === true)
 ok('no Linux capabilities', Array.isArray(h.CapDrop) && h.CapDrop.includes('ALL'))
 ok('no added capabilities', !h.CapAdd || h.CapAdd.length === 0)
@@ -136,8 +143,10 @@ ok('nofile 4096', ulimits.nofile && ulimits.nofile.Soft === 4096 && ulimits.nofi
 
 const tmpfs = h.Tmpfs || {}
 ok('tmpfs /tmp', Boolean(tmpfs['/tmp']))
-ok('tmpfs /run', Boolean(tmpfs['/run']))
-ok('tmpfs /home/agent', Boolean(tmpfs['/home/agent']))
+ok('tmpfs /run', Boolean(tmpfs['/run']) && tmpfs['/run'].includes(`uid=${uid}`))
+ok('tmpfs /home/agent', Boolean(tmpfs['/home/agent']) &&
+  tmpfs['/home/agent'].includes(`uid=${uid}`) &&
+  tmpfs['/home/agent'].includes(`gid=${gid}`))
 
 const mounts = info.Mounts || []
 const byDest = Object.fromEntries(mounts.map((m) => [m.Destination, m]))
@@ -154,7 +163,7 @@ ok('exactly the workspace and config are bind-mounted',
 
 const networks = Object.keys(info.NetworkSettings.Networks || {})
 ok('only the ai-internal network',
-  networks.length === 1 && networks[0] === 'uninet-agents_ai-internal')
+  networks.length === 1 && networks[0] === `${project}_ai-internal`)
 
 const env = c.Env || []
 const hasEnv = (prefix) => env.some((line) => line.startsWith(prefix))

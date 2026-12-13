@@ -68,10 +68,11 @@ behavior. Leave it at `0` locally.
 ## OpenCode sandbox
 
 The sandbox is a fresh `git archive HEAD` export with its own baseline commit.
-It runs as uid/gid 1000 with a read-only root, dropped capabilities, tmpfs
-`/tmp`, `/run` and `/home/agent`, and only the internal `ai-internal` network.
-LiteLLM is its only model endpoint; dependencies are installed once by the
-`deps` service before the agent starts.
+It runs as the invoking host user (1000 locally, 1001 on GitHub runners) with a
+read-only root, dropped capabilities, tmpfs `/tmp`, `/run` and `/home/agent`,
+and only the internal `ai-internal` network. LiteLLM is its only model
+endpoint; dependencies are installed once by the `deps` service before the
+agent starts.
 
 ```sh
 # Mint a scoped key once (prints it; store it with mode 600).
@@ -92,6 +93,12 @@ scripts/agents/export-patch.sh --workspace ~/.local/share/uninet-agents/workspac
 # Offline project checks and the full sandbox contract.
 scripts/agents/test-project.sh
 scripts/agents/verify-sandbox.sh
+
+# End-to-end OpenCode -> LiteLLM smoke test (mock provider, no cost).
+scripts/agents/smoke-opencode.sh
+
+# Optional: the same smoke test against the real DeepSeek provider.
+scripts/agents/smoke-opencode.sh --real --key-file ~/.config/uninet/opencode.key
 ```
 
 Patches land in `~/.local/share/uninet-agents/patches/` with mode 600. The

@@ -46,7 +46,24 @@ HTTP on port 80 redirects to HTTPS on port 443.
 - [Identity management demonstration](docs/IDENTITY_DEMO.md)
 - [Academic records demonstration](docs/ACADEMIC_RECORDS_DEMO.md)
 - [DAST and fuzzing](docs/security/DAST_AND_FUZZING.md)
+- [AI agent hardening](docs/security/AI_AGENT_HARDENING.md)
 - [Incident response plan](docs/INCIDENT_RESPONSE.md)
+
+## AI developer tooling (local only)
+
+The repository includes an optional LiteLLM gateway and an isolated OpenCode
+sandbox for local development. They run as a separate Compose project
+(`compose.agents.yaml`) and are never part of the portal deployment.
+
+```bash
+cp .env.agents.example .env.agents && chmod 600 .env.agents   # fill in secrets
+docker compose --env-file .env.agents -f compose.agents.yaml up -d --wait
+scripts/agents/run.sh --key-file ~/.config/uninet/opencode.key
+```
+
+Never commit `.env.agents` or paste provider keys anywhere else. See
+[the operator guide](developer-hub/ai-agents.md) and
+[the hardening notes](docs/security/AI_AGENT_HARDENING.md).
 
 ## Run with Docker (container baseline)
 

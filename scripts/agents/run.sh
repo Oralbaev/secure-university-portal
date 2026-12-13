@@ -16,8 +16,11 @@ WORKSPACE=${AGENT_WORKSPACE:-$STATE_ROOT/workspace}
 MODEL=${AGENT_MODEL:-deepseek-flash}
 KEY_FILE=""
 KEY_VALUE=${AGENT_LITELLM_KEY:-}
+PROJECT_NAME=""
+COMPOSE_OVERLAYS=()
 PREPARE_ONLY=0
 SKIP_PREP=0
+SKIP_DEPS=0
 SHELL_MODE=0
 EXPORT_AFTER=0
 CLEAN=0
@@ -33,12 +36,15 @@ Starts the isolated OpenCode sandbox against the local LiteLLM gateway.
 Options:
   --key-file FILE      LiteLLM virtual key file (mode 600). Or set AGENT_LITELLM_KEY.
   --env-file FILE      Compose env file (default: .env.agents).
+  --compose-file FILE  Extra Compose overlay file (repeatable, e.g. the CI mock).
+  --project-name NAME  Compose project name (isolates volumes and networks).
   --workspace DIR      Workspace directory (default: ~/.local/share/uninet-agents/workspace).
   --model NAME         Gateway model to pass to `opencode run` (default: deepseek-flash).
   --prompt TEXT        Non-interactive prompt; runs `opencode run --standalone --auto`.
   --shell              Open a bash shell inside the sandbox instead of OpenCode.
   --export             Export a patch after the sandbox exits.
-  --prepare-only       Create the workspace and install dependencies, then stop.
+  --prepare-only       Create the workspace (and dependencies), then stop.
+  --skip-deps          Do not install node_modules (OpenCode-only checks).
   --no-prep            Reuse the existing workspace and node_modules.
   --clean              Remove the workspace and its state, then stop.
   -h, --help           Show this help.
@@ -63,12 +69,15 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --key-file) KEY_FILE="${2:?--key-file needs a value}"; shift 2 ;;
     --env-file) ENV_FILE="${2:?--env-file needs a value}"; shift 2 ;;
+    --compose-file) COMPOSE_OVERLAYS+=("${2:?--compose-file needs a value}"); shift 2 ;;
+    --project-name) PROJECT_NAME="${2:?--project-name needs a value}"; shift 2 ;;
     --workspace) WORKSPACE="${2:?--workspace needs a value}"; shift 2 ;;
     --model) MODEL="${2:?--model needs a value}"; shift 2 ;;
     --prompt) PROMPT="${2:?--prompt needs a value}"; shift 2 ;;
     --shell) SHELL_MODE=1; shift ;;
     --export) EXPORT_AFTER=1; shift ;;
     --prepare-only) PREPARE_ONLY=1; shift ;;
+    --skip-deps) SKIP_DEPS=1; shift ;;
     --no-prep) SKIP_PREP=1; shift ;;
     --clean) CLEAN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -77,7 +86,14 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-[ "$(id -u)" = "1000" ] || die "this sandbox maps the repository owner as uid 1000"
+# The sandbox runs as the invoking host user so the bind mount is writable.
+AGENT_UID=$(id -u)
+AGENT_GID=$(id -g)
+export AGENT_UID AGENT_GID
+
+for overlay in "${COMPOSE_OVERLAYS[@]}"; do
+  [ -f "$overlay" ] || die "compose overlay not found: $overlay"
+done
 
 STATE_ROOT=$(mkdir -p "$STATE_ROOT" && cd "$STATE_ROOT" && pwd -P)
 STATE_DIR="$STATE_ROOT/state"
@@ -134,7 +150,16 @@ esac
 export AGENT_WORKSPACE="$WORKSPACE"
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$REPO_ROOT/compose.agents.yaml" "$@"
+  local args=(docker compose)
+  if [ -n "$PROJECT_NAME" ]; then
+    args+=(--project-name "$PROJECT_NAME")
+  fi
+  args+=(--env-file "$ENV_FILE" -f "$REPO_ROOT/compose.agents.yaml")
+  local overlay
+  for overlay in "${COMPOSE_OVERLAYS[@]}"; do
+    args+=(-f "$overlay")
+  done
+  "${args[@]}" "$@"
 }
 
 # One sandbox at a time: two runs would share the workspace bind mount.
@@ -203,6 +228,10 @@ fs.writeFileSync(process.argv[1], JSON.stringify({
 }
 
 prepare_deps() {
+  if [ "$SKIP_DEPS" = 1 ]; then
+    echo "run.sh: skipping dependency installation" >&2
+    return
+  fi
   if [ -s "$WORKSPACE/back/node_modules/.package-lock.json" ] &&
      [ -s "$WORKSPACE/front/node_modules/.package-lock.json" ]; then
     echo "run.sh: dependencies already prepared" >&2

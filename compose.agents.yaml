@@ -131,21 +131,25 @@ services:
       dockerfile: Dockerfile
       args:
         OPENCODE_VERSION: "2.5.1"
+        AGENT_UID: "${AGENT_UID:-1000}"
+        AGENT_GID: "${AGENT_GID:-1000}"
     image: uninet-agents-opencode:2.5.1
     <<: *hardening
-    # uid/gid 1000 matches the repository owner on the host. The entrypoint
-    # also refuses any other identity.
-    user: "1000:1000"
+    # The host owner of the workspace. Local dev is 1000; CI runners are 1001.
+    # The entrypoint refuses any other identity.
+    user: "${AGENT_UID:-1000}:${AGENT_GID:-1000}"
     read_only: true
     init: true
     tmpfs:
       - /tmp:size=512m,mode=1777
-      - /run:size=16m,uid=1000,gid=1000,mode=0700
-      - /home/agent:size=512m,uid=1000,gid=1000,mode=0700
+      - /run:size=16m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700
+      - /home/agent:size=512m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700
     environment:
       HOME: /home/agent
       USER: agent
       TMPDIR: /tmp
+      AGENT_UID: "${AGENT_UID:-1000}"
+      AGENT_GID: "${AGENT_GID:-1000}"
       # The virtual key is injected per run by scripts/agents/run.sh so that
       # `docker compose config` never requires a secret.
       LITELLM_BASE_URL: http://litellm:4000
@@ -180,11 +184,11 @@ services:
       - sandbox
     image: node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     <<: *hardening
-    user: "1000:1000"
+    user: "${AGENT_UID:-1000}:${AGENT_GID:-1000}"
     read_only: true
     init: true
     tmpfs:
-      - /tmp:size=1g,uid=1000,gid=1000,mode=1777
+      - /tmp:size=1g,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=1777
     environment:
       HOME: /tmp
       npm_config_cache: /tmp/npm-cache
