@@ -61,7 +61,7 @@ def release(data, repo):
                 DIGEST.fullmatch(item["reference"].split("@")[-1]) and item["reference"].count("@") == 1,
                 "Image reference is not an immutable digest from the approved repository.")
         require(DIGEST.fullmatch(item["imageId"]) and DIGEST.fullmatch(item["configDigest"]),
-                "Validated image IDs are missing.")
+                "Invalid publisher image ID or OCI config digest.")
         images[name] = {key: item[key] for key in ("tag", "reference", "imageId", "configDigest")}
     return {"commit": data["commit"], "validation": "passed", "images": images}
 
@@ -250,11 +250,47 @@ def service_states(raw):
     return sorted(output)
 
 
+def pending_operation(marker):
+    # Older wrappers persisted just the canonical release manifest.
+    if "operation" not in marker:
+        require(set(marker) == {"commit", "images", "validation"}, "Invalid legacy pending manifest.")
+        return "legacy"
+    operation = marker["operation"]
+    require(operation in ("deploy", "rollback", "recover"), "Invalid pending operation.")
+    if operation != "deploy":
+        require(isinstance(marker.get("persistent_volumes"), dict), "Missing recovery volume identities.")
+    return operation
+
+
 def main(args):
     command, *values = args
     if command == "release":
         site = settings(json.loads(Path(values[0]).read_text()))
-        print(json.dumps(release(json.load(sys.stdin), site["repository"])))
+        print(json.dumps(release(json.load(sys.stdin), site["repository"]), sort_keys=True))
+    elif command == "pending-operation":
+        print(pending_operation(json.loads(Path(values[0]).read_text())))
+    elif command == "write-pending":
+        operation, manifest_path, receipt_path = values
+        marker = json.loads(Path(manifest_path).read_text())
+        if operation != "deploy":
+            receipt = json.loads(Path(receipt_path).read_text())
+            require(all(receipt[key] == value for key, value in marker.items()), "Recovery target changed.")
+            for key in ("persistent_volumes", "readiness", "assessment"):
+                if key in receipt:
+                    marker[key] = receipt[key]
+        marker["operation"] = operation
+        pending_operation(marker)
+        print(json.dumps(marker, sort_keys=True))
+    elif command == "receipt-status":
+        receipt = json.loads(Path(values[0]).read_text())
+        status = receipt.get("assessment", "legacy")
+        require(status in ("pass", "fail", "error", "unconfirmed") or "assessment" not in receipt,
+                "Invalid deployment receipt status.")
+        if status == "legacy":
+            require("readiness" not in receipt, "Missing assessment status.")
+        else:
+            require(receipt.get("readiness") == "passed", "Missing readiness status.")
+        print(status)
     elif command == "env":
         manifest = json.loads(Path(values[0]).read_text())
         for name in APP_SERVICES:
@@ -262,7 +298,8 @@ def main(args):
     elif command == "runtime-images":
         manifest = json.loads(Path(values[0]).read_text())
         for name, service in APP_SERVICES.items():
-            print(service, manifest["images"][name]["reference"])
+            item = manifest["images"][name]
+            print(service, item["reference"])
     elif command == "check-volumes":
         previous, current = (json.loads(Path(value).read_text()) for value in values)
         check_volume_identity(previous.get("persistent_volumes", {}), current)

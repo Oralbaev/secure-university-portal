@@ -1,6 +1,10 @@
 name: Deploy verified release to GCP
 
 on:
+  workflow_run:
+    workflows: [Container delivery]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       delivery_run_id:
@@ -11,14 +15,16 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: uninet-gcp-production
-  cancel-in-progress: false
-
 jobs:
   verify-release:
     name: Verify protected main delivery
-    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GCP_DEPLOY_ENABLED == 'true' }}
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork &&
+      vars.GCP_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -26,6 +32,9 @@ jobs:
       actions: read
     outputs:
       artifact_id: ${{ steps.run.outputs.artifact_id }}
+      artifact_digest: ${{ steps.run.outputs.artifact_digest }}
+      delivery_run_id: ${{ steps.run.outputs.delivery_run_id }}
+      delivery_attempt: ${{ steps.run.outputs.delivery_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,8 +52,11 @@ jobs:
   deploy:
     name: Deploy immutable images through IAP
     needs: verify-release
-    if: ${{ success() && github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.fork && vars.GCP_DEPLOY_ENABLED == 'true' }}
     environment: gcp-production
+    concurrency:
+      group: uninet-gcp-production
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -58,10 +70,12 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           artifact-ids: ${{ needs.verify-release.outputs.artifact_id }}
-          run-id: ${{ inputs.delivery_run_id }}
+          run-id: ${{ needs.verify-release.outputs.delivery_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/release
+          digest-mismatch: error
       - name: Validate downloaded release before cloud authentication
+        id: manifest
         run: |
           python3 - "$RUNNER_TEMP/release/release.json" <<'PY'
           import json, os, sys
@@ -82,8 +96,17 @@ jobs:
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
           project_id: ${{ vars.GCP_PROJECT }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - name: Send manifest to the approved host wrapper
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Revalidate release and deploy through IAP
+        id: deploy
         env:
+          DELIVERY_RUN_ID: ${{ needs.verify-release.outputs.delivery_run_id }}
+          DELIVERY_ATTEMPT: ${{ needs.verify-release.outputs.delivery_attempt }}
+          RELEASE_ARTIFACT_ID: ${{ needs.verify-release.outputs.artifact_id }}
+          RELEASE_ARTIFACT_DIGEST: ${{ needs.verify-release.outputs.artifact_digest }}
+          RELEASE_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GCP_PROJECT: ${{ vars.GCP_PROJECT }}
           GCP_ZONE: ${{ vars.GCP_ZONE }}
           GCP_VM: ${{ vars.GCP_VM }}
@@ -104,8 +127,34 @@ jobs:
             fi
             sleep 30
           done
+          EXPECTED_ARTIFACT_DIGEST="$RELEASE_ARTIFACT_DIGEST" \
+          EXPECTED_ARTIFACT_ID="$RELEASE_ARTIFACT_ID" EXPECTED_DELIVERY_ATTEMPT="$DELIVERY_ATTEMPT" \
+            node scripts/gcp/release-run.cjs
+          ssh_status=0
           gcloud --quiet compute ssh "$GCP_VM" --project="$GCP_PROJECT" --zone="$GCP_ZONE" \
             --tunnel-through-iap --strict-host-key-checking=yes \
             --ssh-key-file="$RUNNER_TEMP/uninet-ssh" --ssh-key-expire-after=5m \
             --ssh-flag="-oUserKnownHostsFile=$RUNNER_TEMP/uninet-known-hosts" \
-            --command='sudo -n /usr/local/sbin/uninet-deploy' < "$RUNNER_TEMP/release/release.json"
+            --command='sudo -n /usr/local/sbin/uninet-deploy --release' \
+            < "$RUNNER_TEMP/release/release.json" > "$RUNNER_TEMP/host-evidence.json" || ssh_status=$?
+          printf 'ssh_status=%s\n' "$ssh_status" >> "$GITHUB_OUTPUT"
+      - name: Record deployment and assessment result
+        id: evidence
+        if: ${{ !cancelled() && steps.manifest.outcome == 'success' }}
+        env:
+          SSH_STATUS: ${{ steps.deploy.outputs.ssh_status }}
+          DELIVERY_RUN_ID: ${{ needs.verify-release.outputs.delivery_run_id }}
+          DELIVERY_ATTEMPT: ${{ needs.verify-release.outputs.delivery_attempt }}
+          RELEASE_ARTIFACT_ID: ${{ needs.verify-release.outputs.artifact_id }}
+          RELEASE_ARTIFACT_DIGEST: ${{ needs.verify-release.outputs.artifact_digest }}
+        run: |
+          python3 -B scripts/gcp/post_deploy.py evidence "$RUNNER_TEMP/release/release.json" \
+            "$RUNNER_TEMP/host-evidence.json" "$RUNNER_TEMP/deployment-evidence.json" "$SSH_STATUS"
+      - name: Upload sanitized deployment and assessment evidence
+        if: ${{ !cancelled() && (steps.evidence.outcome == 'success' || steps.evidence.outcome == 'failure') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: deployment-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deployment-evidence.json
+          if-no-files-found: error
+          retention-days: 30

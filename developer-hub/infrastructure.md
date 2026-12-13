@@ -3,7 +3,7 @@
 The target is a private Ubuntu 24.04 Compute Engine VM. Deployment stays disabled until a verified container release, production Compose, the proxy/WAF configuration, and an approved GitHub environment are available.
 
 ```text
-Verified GHCR manifest → manual dispatch + reviewer approval → GitHub OIDC / WIF
+Verified GHCR manifest → automatic or manual run → reviewer approval → OIDC / WIF
                                                                     │
 Operator or deployment identity ───── IAP SSH / OS Login ──► private Shielded VM
                                                               ├─ HTTPS proxy on loopback
@@ -43,7 +43,7 @@ The VM has no external IP. Keep the disk on replacement because Docker's named v
 
 ## Configure deployment identity and approval
 
-Protect `main`. In GitHub create the `gcp-production` environment, require an independent reviewer, disable self-review, and restrict it to `main`. After the full integration is approved, set the Actions repository variable `GCP_DEPLOY_ENABLED` to `true`.
+Protect `main`. In GitHub create the `gcp-production` environment, require an independent reviewer, disable self-review and administrator bypass, and restrict it to `main`. Both triggers use this environment. Keep `GCP_DEPLOY_ENABLED` disabled while preparing the host and identity. Enable it after approval and after confirming `GHCR_PUBLISH_ENABLED` is set for the intended release.
 
 An IAM administrator sets `REPO` to the exact GitHub owner/name, `REPO_ID` to its numeric repository ID, and `PROJECT_NUMBER` to the GCP project number. Use a pool dedicated to this workflow.
 
@@ -53,6 +53,7 @@ VM_SA="${GCP_VM:0:20}-runtime@$GCP_PROJECT.iam.gserviceaccount.com"
 POOL=uninet-github
 PROVIDER=approved-main
 MEMBER="serviceAccount:$DEPLOY_SA"
+WIF_CONDITION="assertion.repository_id == '$REPO_ID' && assertion.repository == '$REPO' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '$REPO/.github/workflows/deploy-gcp.yml@refs/heads/main' && assertion.environment == 'gcp-production' && assertion.event_name in ['workflow_dispatch', 'workflow_run']"
 
 gcloud iam service-accounts create uninet-deploy --project="$GCP_PROJECT"
 gcloud iam workload-identity-pools create "$POOL" --project="$GCP_PROJECT" --location=global
@@ -60,7 +61,7 @@ gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" \
   --project="$GCP_PROJECT" --location=global --workload-identity-pool="$POOL" \
   --issuer-uri=https://token.actions.githubusercontent.com \
   --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
-  --attribute-condition="assertion.repository_id == '$REPO_ID' && assertion.repository == '$REPO' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '$REPO/.github/workflows/deploy-gcp.yml@refs/heads/main' && assertion.environment == 'gcp-production' && assertion.event_name == 'workflow_dispatch'"
+  --attribute-condition="$WIF_CONDITION"
 gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --project="$GCP_PROJECT" \
   --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/attribute.repository_id/$REPO_ID"
@@ -93,22 +94,33 @@ about two minutes and can take seven minutes or longer.
 
 Set the workflow variables `GCP_PROJECT`, `GCP_ZONE`, `GCP_VM`, `GCP_DEPLOY_SERVICE_ACCOUNT` and `GCP_WIF_PROVIDER`. The provider value is `projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER`. Set `GCP_SSH_KNOWN_HOSTS` to the verified public host key under the alias `compute.<instance-numeric-id>`. Verify it with the VM administrator before authorizing the first run. SSH rejects unrecognized host keys.
 
+For an existing dedicated provider, set the same variables and update only the
+condition. Keep its repository-ID mapping and existing IAM roles. The automatic
+event is the downstream deployment workflow's GitHub event. The workflow
+separately checks that the source run was a successful push to protected main.
+
+```sh
+gcloud iam workload-identity-pools providers update-oidc "$PROVIDER" \
+  --project="$GCP_PROJECT" --location=global --workload-identity-pool="$POOL" \
+  --attribute-condition="$WIF_CONDITION"
+```
+
 ## Prepare the host contract
 
-From a trusted administrator checkout of the approved release on the VM, stage the production files and replace the installed wrapper and validator together. The wrapper and host verifier load `compose.yaml`, `docker-compose.vault.yml`, `compose.production.yaml` and `compose.delivery.yaml` in that order under the existing project name `uninet`. The release keeps the registry component names `backend` and `frontend`, mapped to Compose services `api` and `web`. The only published production port is WAF TCP 443 on loopback.
+From a trusted administrator checkout of the approved release on the VM, stage the production files and install the wrapper, validator and assessor together. The wrapper and host verifier load `compose.yaml`, `docker-compose.vault.yml`, `compose.production.yaml` and `compose.delivery.yaml` in that order under the existing project name `uninet`. The release keeps the registry component names `backend` and `frontend`, mapped to Compose services `api` and `web`. The only published production port is WAF TCP 443 on loopback.
 
 ```sh
 sudo install -D -m 0750 scripts/deploy.sh /usr/local/sbin/uninet-deploy
 sudo install -D -m 0750 scripts/gcp/monitor-addresses.py /usr/local/sbin/uninet-monitor-addresses
 sudo install -D -m 0644 scripts/gcp/deployment.py /usr/local/lib/uninet/deployment.py
-sudo install -m 0644 scripts/gcp/{cloud.py,verify-security.py} /usr/local/lib/uninet/
+sudo install -m 0644 scripts/gcp/{cloud.py,verify-security.py,post_deploy.py} /usr/local/lib/uninet/
 sudo install -d -m 0750 /opt/uninet/state
 sudo install -m 0644 compose.yaml docker-compose.vault.yml compose.production.yaml compose.delivery.yaml /opt/uninet/
 git archive HEAD docker infrastructure/vault | sudo tar --no-same-owner -xf - -C /opt/uninet
 sudo /usr/local/sbin/uninet-deploy --plan
 ```
 
-Verify the root-owned, mode `0640` file `/etc/uninet/deployment.json`. Set `repository` to the exact lowercase owner/name, `hostname` to the hostname in the approved TLS certificate, and `health_path` to `/healthz`. The verifier separately checks API readiness. Preserve existing receipts and volume mappings. For older seeded WAF config volumes, review the [volume migration](https://github.com/Oralbaev/secure-university-portal/blob/main/docker/waf/README.md#runtime-layout) before changing the staged configuration.
+Verify the root-owned, mode `0640` file `/etc/uninet/deployment.json`. Set `repository` to the exact lowercase owner/name, `hostname` to the hostname in the approved TLS certificate, and `health_path` to `/healthz`. Use the VM's system trust store for the independently verified CA if needed. The verifier separately checks API readiness. Preserve existing receipts and volume mappings. For older seeded WAF config volumes, review the [volume migration](https://github.com/Oralbaev/secure-university-portal/blob/main/docker/waf/README.md#runtime-layout) before changing the staged configuration.
 
 Check that `/var/run/docker.sock` and `/run/containerd/containerd.sock` are Unix sockets. The wrapper reads the Docker socket's non-root group from its owner metadata. Retain the existing daemon group and do not loosen socket permissions. Configure private GHCR pull access in root's Docker credential store via the approved read credential. Keep the deployment identity outside the Docker group.
 
@@ -120,10 +132,10 @@ sudo env COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file /dev/null -p unine
   pull mongo waf vault vault-agent prometheus alertmanager grafana loki alloy cadvisor node-exporter docker-socket-proxy
 ```
 
-Find the service account's OS Login POSIX username using its approved OS Login profile. Add this rule with `sudo visudo -f /etc/sudoers.d/uninet-deploy`, replacing the placeholder. Run `sudo visudo -c` to validate it.
+Find the service account's OS Login POSIX username using its approved OS Login profile. Replace the old no-argument grant with this exact command using `sudo visudo -f /etc/sudoers.d/uninet-deploy`. Run `sudo visudo -c` to validate it. The old wrapper rejects `--release`.
 
 ```text
-<deploy-os-login-user> ALL=(root) NOPASSWD: /usr/local/sbin/uninet-deploy ""
+<deploy-os-login-user> ALL=(root) NOPASSWD: /usr/local/sbin/uninet-deploy --release
 ```
 
 For the approved human demo operator, add a separate exact sudo rule with
@@ -144,7 +156,51 @@ sudo /usr/local/sbin/uninet-deploy --check < /path/to/verified/release.json
 
 ## Deploy, verify and roll back
 
-After approval, enable deployment and dispatch **Deploy verified release to GCP** on main with a successful [Container delivery](./pipeline.md) run ID for the same SHA. The service account uses GitHub OIDC and must pass the environment approval. The VM wrapper pulls only the approved app digests and verifies certificate hostname, HTTP 2xx and running image IDs before promoting its receipt.
+Once enabled, successful [Container delivery](./pipeline.md) from a protected main push starts **Deploy verified release to GCP** automatically. Manual dispatch on main takes a successful delivery run ID for the current SHA. The privileged job waits for the independent `gcp-production` reviewer for either trigger. It checks the delivery attempt, gates, artifact ID and current protected main again immediately before IAP SSH.
+
+Both triggers share the `uninet-gcp-production` job concurrency group. With `queue: max` up to 100 jobs can wait behind the running job. Additional arrivals can be cancelled at capacity. Queue order follows admission time and can differ from commit or approval order. Recheck the latest main delivery if a run is cancelled. A queued candidate must still match protected main, the original delivery attempt, artifact ID and SHA-256 metadata immediately before IAP SSH. A new push can arrive after that check. The VM also holds an exclusive lock through receipt recording. See [GitHub concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idconcurrency).
+
+Every deployment, retry and rollback runs Compose with `--wait`, checks the API's internal `/readyz`, verifies local HTTPS and compares each running reference and container image ID to the immutable registry reference resolved by the host daemon. The publisher separately checks the registry manifest's config digest against the scanned archive. The publisher's Docker ID is specific to the build daemon.
+
+### Post-deployment security smoke test
+
+Under the host lock the assessor requests only `/` and `/api/users/me` anonymously through the loopback WAF. It verifies TLS and hostname, HTTP 200 and 401 respectively, cache policy, CSP, HSTS and selected browser headers. The wrapper limits the run to 25 seconds. The isolated CI stack retains the ZAP and fuzzing gates. Separate passive DAST on the deployed release is pending.
+
+The `deployment-evidence-<run-id>-<attempt>` artifact binds the commit and registry references to the delivery and deployment attempts and the release artifact ID and digest. Only check outcomes and approved metadata are retained.
+
+| Host exit and report | Evidence |
+| --- | --- |
+| 0 and all checks true | `verified / pass` |
+| 3 and complete checks with a policy failure | `ready / fail` |
+| 4 and at least one unavailable check (null) | `ready / error` |
+| SSH failure, timeout, missing or inconsistent report | `unconfirmed / unconfirmed` |
+| Validated manifest but SSH step never reached | `not-run / not-run` |
+
+Only a pass succeeds. A failed smoke test leaves the ready candidate active for operator review. The host stores readiness and smoke status separately in `current.json`. A failed, unavailable or unconfirmed result excludes the release from future recovery selection. `previous.json` retains the eligible predecessor across retries and consecutive failures. A legacy receipt without assessment data is a provisional recovery source subject to the same runtime checks and smoke test. Its prior smoke status is unknown.
+
+Under the host lock the wrapper records `pending.json` before Compose. When rotating releases it installs the last eligible receipt in `previous.json` before replacing `current.json`. Each file is replaced atomically. The wrapper reads back the installed receipts and checks the pending manifest before clearing the marker. A readiness or receipt-write failure triggers an attempt to restore an eligible release.
+
+### Interrupted deployment and recovery
+
+While `pending.json` exists, host verification stays blocked. The marker records the operation and exact manifest. For rollback and recovery it also carries the selected receipt's volume identities and prior verification fields. These describe the source of the recovery decision. Every resume repeats Compose readiness, image, volume, HTTPS and smoke checks.
+
+| Persistent state | Allowed transitions under the host lock |
+| --- | --- |
+| No marker | Start an approved `deploy` or request `--rollback` to an eligible previous receipt. |
+| `deploy` | Retry the identical manifest. Operator rollback selects the eligible current receipt if it differs from the candidate, otherwise the eligible previous receipt. A startup, readiness or receipt-write failure can start `recover`. |
+| `rollback` | Resume the recorded target with `--rollback` or an identical approved manifest, even after receipt rotation. A failure can start `recover` to the eligible fallback. |
+| `recover` | Resume the exact saved target with `--rollback` or an identical approved manifest. Failure to apply the target keeps recovery pending and blocks switching to an older release. |
+| Receipts and marker confirmed | Clear the marker. A failed smoke result is recorded and excluded from recovery selection. |
+
+A different deployment manifest or invalid state blocks the operation. Earlier plain-manifest markers permit an identical retry. When a legacy marker matches the eligible current receipt, rollback requires operator reconciliation because the original intent is ambiguous. Preserve the marker during investigation.
+
+### Separate passive DAST proposal
+
+**Pending separate authorization.** The release owner and an independent reviewer approve the exact SHA, both image references, private target, synthetic account, read-only scope, request and time budgets, and operator for a single review window. Use the existing private operator access and verified TLS trust. Keep deployment credentials, Docker access, real user accounts and production secrets outside the analysis environment.
+
+Use a temporary isolated passive analysis session for approved synthetic demonstration traffic. Restrict collection to the approved origin and anonymous and authenticated read-only views. Exclude active testing, crawling, fuzzing, writes, external redirects and real records. Stop on a release change, unexpected data, service degradation or budget exhaustion. Record missing authenticated coverage as incomplete.
+
+Confirm the active receipt and both running digests before and after the review. Bind sanitized coverage and findings to these identities, the deployment and delivery run IDs, release artifact digest, timestamps, tool and policy versions. Retain rule IDs, severity, route templates, disposition, owner and review date in restricted evidence. Exclude tokens, cookies, request and response bodies and raw logs. Apply the existing triage policy to this evidence. High findings block acceptance. Medium findings require a matching approved exception or remediation and retest. Missing evidence or release drift leaves verification open. Passive coverage extends only to observed traffic.
 
 ```sh
 python3 scripts/gcp/verify-security.py local
@@ -154,7 +210,7 @@ sudo python3 /usr/local/lib/uninet/verify-security.py host
 sudo /usr/local/sbin/uninet-deploy --rollback
 ```
 
-The `cloud` and `host` modes gather separate read-only evidence. Local mode leaves runtime checks blocked without contacting any service. A failed candidate attempts to restore the current verified receipt. Rollback uses the previous verified digest references and refuses changed volume names. The wrapper never deletes volumes. A database migration may need separate recovery from backups.
+The `cloud` and `host` modes gather separate read-only evidence. Local mode leaves runtime checks blocked without contacting any service. Rollback refuses changed volume names. The wrapper never deletes volumes. A database migration may need separate recovery from backups.
 
 When Compose readiness fails, the wrapper reports only approved service names,
 state, health and numeric exit code. Use the service identity to guide an
