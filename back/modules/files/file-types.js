@@ -65,10 +65,15 @@ const sanitizeFileName = (fileName) => {
     // eslint-disable-next-line no-control-regex
     base.replace(/[\u0000-\u001f\u007f"<>:|?*/\\]/g, '_')
   ).trim()
-  const safe = cleaned.replace(/^\.+/, '') || 'file'
+
+  const safe = cleaned.replace(/^[.\s]+/, '') || 'file'
+
   if (safe.length <= 255) return safe
+
   const extension = path.extname(safe).slice(0, 10)
-  return safe.slice(0, 255 - extension.length) + extension
+  const shortened = safe.slice(0, 255 - extension.length) + extension
+
+  return replaceLoneSurrogates(shortened).trim() || 'file'
 }
 
 /** Content-Disposition value with an ASCII fallback and an RFC 5987 name. */

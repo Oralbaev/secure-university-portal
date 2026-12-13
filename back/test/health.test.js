@@ -69,3 +69,14 @@ test('unknown routes return a JSON 404 without a stack trace', async () => {
   assert.match(body, /NOT_FOUND/)
   assert.doesNotMatch(body, /stack|node_modules|at Object/i)
 })
+
+test('GET /api/users/me rejects anonymous requests with JSON', async () => {
+  const res = await fetch(`${base}/api/users/me`)
+
+  assert.equal(res.status, 401)
+  assert.match(res.headers.get('content-type'), /^application\/json\b/)
+  assert.deepEqual(await res.json(), {
+    status: 'error',
+    message: 'Unauthorized request'
+  })
+})
