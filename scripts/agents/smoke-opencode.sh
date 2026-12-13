@@ -8,7 +8,6 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
-STATE_ROOT=${UNINET_AGENT_STATE:-$HOME/.local/share/uninet-agents}
 MODE=mock
 KEY_FILE=""
 KEEP=0
@@ -69,15 +68,6 @@ env_value() {
   sed -n "s/^${2}=//p" "$1" | head -n1
 }
 
-free_port() {
-  python3 - <<'PY'
-import socket
-with socket.socket() as sock:
-    sock.bind(("127.0.0.1", 0))
-    print(sock.getsockname()[1])
-PY
-}
-
 wait_gateway() {
   local base=$1 attempt
   for attempt in $(seq 1 60); do
@@ -124,23 +114,24 @@ revoke_key() {
     "$REPO_ROOT/scripts/agents/revoke-key.sh" --key-file "$file" --delete
 }
 
-dump_failure() {
-  [ -n "$WORK" ] || return 0
-  echo "--- opencode stdout ---" >&2
-  cat "$WORK/out" >&2 2>/dev/null || true
-  echo "--- opencode stderr ---" >&2
-  cat "$WORK/err" >&2 2>/dev/null || true
-  echo "--- gateway logs ---" >&2
-  "${COMPOSE[@]}" logs --no-color litellm litellm-db 2>&1 | tail -80 >&2 || true
-}
-
 cleanup() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    dump_failure
+    echo "smoke-opencode.sh: failed (exit $rc), raw logs withheld" >&2
+  fi
+  if [ -n "$TMP_KEY_FILE" ] && [ -s "$TMP_KEY_FILE" ]; then
+    if ! revoke_key "$base" "$master" "$TMP_KEY_FILE" >/dev/null 2>&1; then
+      echo "smoke-opencode.sh: could not revoke the temporary key" >&2
+      rc=1
+      [ "$MODE" = mock ] || KEEP=1
+    fi
   fi
   if [ "$CLEAN_COMPOSE" = 1 ] && [ "$KEEP" != 1 ]; then
-    "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+    if ! "${COMPOSE[@]}" down -v --remove-orphans >/dev/null; then
+      echo "smoke-opencode.sh: cleanup failed for $project" >&2
+      KEEP=1
+      rc=1
+    fi
   fi
   if [ "$KEEP" != 1 ]; then
     rm -rf -- "$WORK"
@@ -150,22 +141,25 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "$MODE" = "mock" ]; then
+  unset DEEPSEEK_API_KEY GEMINI_API_KEY LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD UNINET_GUARDRAIL_FORCE_ERROR
   ENV_FILE=""
   WORK=$(mktemp -d)
-  port=$(free_port)
+  # Let Docker claim a loopback port without probing WSL's local port space.
+  export LITELLM_PORT=4403-4499
   project="uninet-agents-smoke-$(python3 -c 'import secrets; print(secrets.token_hex(3))')"
   ENV_FILE="$WORK/env"
   SMOKE_TEAM="smoke-agents"
   SMOKE_TEAM_BUDGET=1
-  base="http://127.0.0.1:$port"
   cat >"$ENV_FILE" <<EOF
 LITELLM_MASTER_KEY=sk-$(openssl rand -hex 32)
 LITELLM_SALT_KEY=sk-$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 DEEPSEEK_API_KEY=sk-unused-smoke-placeholder
-LITELLM_PORT=$port
+LITELLM_PORT=$LITELLM_PORT
 UNINET_GUARDRAIL_FORCE_ERROR=0
 EOF
   chmod 600 "$ENV_FILE"
@@ -240,7 +234,14 @@ echo "smoke-opencode.sh: building the sandbox image"
 
 echo "smoke-opencode.sh: starting the gateway"
 "${COMPOSE[@]}" up -d --wait --wait-timeout "$TIMEOUT" litellm ||
-  die "gateway did not start; if the volume was initialized with other credentials run: docker compose --env-file $ENV_FILE -f $REPO_ROOT/compose.agents.yaml down -v"
+  die "gateway did not start"
+
+if [ "$MODE" = mock ]; then
+  endpoint=$("${COMPOSE[@]}" port litellm 4000)
+  [[ "$endpoint" =~ ^127\.0\.0\.1:[0-9]+$ ]] || die "unexpected gateway binding"
+  base="http://$endpoint"
+  echo "smoke-opencode.sh: $project listening on $base"
+fi
 
 wait_gateway "$base" || die "gateway health check failed at $base"
 master=$(env_value "$ENV_FILE" LITELLM_MASTER_KEY)
@@ -264,7 +265,7 @@ rows_before=$(spend_rows)
 before=$(spend_value "$base" "$key" "$master")
 echo "smoke-opencode.sh: running OpenCode through the gateway"
 set +e
-timeout "$TIMEOUT" "${COMPOSE[@]}" run --rm --no-deps -T \
+timeout --kill-after=10s "$TIMEOUT" "${COMPOSE[@]}" run --rm --no-deps -T --interactive=false \
   -e "LITELLM_API_KEY=$key" \
   opencode opencode run --standalone --auto \
     --title "sandbox smoke" \
@@ -273,19 +274,16 @@ timeout "$TIMEOUT" "${COMPOSE[@]}" run --rm --no-deps -T \
 status=$?
 set -e
 if [ "$status" -ne 0 ]; then
-  dump_failure
-  [ -n "$TMP_KEY_FILE" ] && revoke_key "$base" "$master" "$TMP_KEY_FILE" >/dev/null 2>&1 || true
   die "OpenCode exited with status $status"
 fi
 
 if [ "$MODE" = "mock" ]; then
   grep -q 'OK' "$WORK/out" || {
-    dump_failure
     die "mock completion was not returned"
   }
+  echo "smoke-opencode.sh: mock completion received (OK)"
 else
   [ -s "$WORK/out" ] || {
-    dump_failure
     die "real provider returned no output"
   }
 fi
@@ -340,6 +338,7 @@ fi
 if [ -n "$TMP_KEY_FILE" ]; then
   echo "smoke-opencode.sh: revoking the temporary key"
   revoke_key "$base" "$master" "$TMP_KEY_FILE"
+  rm -f -- "$TMP_KEY_FILE"
 fi
 
 echo "smoke-opencode.sh: $MODE smoke passed"
