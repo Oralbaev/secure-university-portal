@@ -183,6 +183,9 @@ NODE
 echo "== runtime =="
 check_fail "/etc is not writable" docker exec "$CONTAINER" sh -c 'touch /etc/agent-should-fail'
 check_ok "/workspace is writable" docker exec "$CONTAINER" sh -c 'printf x > /workspace/.verify-write && rm /workspace/.verify-write'
+check_ok "/tmp is writable" docker exec "$CONTAINER" sh -c 'printf x > /tmp/.verify-write && rm /tmp/.verify-write'
+check_ok "/tmp is executable (TUI render library)" docker exec "$CONTAINER" \
+  sh -c 'printf "#!/bin/sh\nexit 0\n" > /tmp/exec-probe && chmod 700 /tmp/exec-probe && /tmp/exec-probe && rm /tmp/exec-probe'
 check_ok "/home/agent is writable" docker exec "$CONTAINER" sh -c 'printf x > /home/agent/.verify-write && rm /home/agent/.verify-write'
 check_ok "no .env in the workspace" docker exec "$CONTAINER" test ! -e /workspace/.env
 check_ok "no .ssh home" docker exec "$CONTAINER" test ! -e /home/agent/.ssh

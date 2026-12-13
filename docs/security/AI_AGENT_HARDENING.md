@@ -131,7 +131,7 @@ git archive HEAD -> fresh workspace -> git init + baseline commit
 Run locally:
 
 ```sh
-scripts/agents/verify-sandbox.sh        # 56-check contract + export safety
+scripts/agents/verify-sandbox.sh        # 58-check contract + export safety
 scripts/agents/test-project.sh          # backend tests + frontend lint/build offline
 scripts/agents/smoke-opencode.sh        # OpenCode -> LiteLLM, mock provider, no cost
 bash scripts/agents/test-guardrails.sh  # guardrails, fail-closed, spend, revocation
@@ -139,7 +139,7 @@ bash scripts/agents/test-guardrails.sh  # guardrails, fail-closed, spend, revoca
 
 Current evidence (2026-12-13, local Docker):
 
-- `verify-sandbox.sh`: 56/56 checks, including read-only `/etc`, writable
+- `verify-sandbox.sh`: 58/58 checks, including read-only `/etc`, writable
   `/workspace`, no credentials/socket/host Git config, only `ai-internal`,
   external HTTP/HTTPS/DNS failure, gateway and `mongo-test` reachability,
   accepted OpenCode config, tampered-workspace export safety and symlinked

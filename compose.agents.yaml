@@ -141,9 +141,10 @@ services:
     read_only: true
     init: true
     tmpfs:
-      - /tmp:size=512m,mode=1777
-      - /run:size=16m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700
-      - /home/agent:size=512m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700
+      # exec is required: Bun extracts and dlopens the TUI render library.
+      - /tmp:size=512m,mode=1777,exec
+      - /run:size=16m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700,exec
+      - /home/agent:size=512m,uid=${AGENT_UID:-1000},gid=${AGENT_GID:-1000},mode=0700,exec
     environment:
       HOME: /home/agent
       USER: agent

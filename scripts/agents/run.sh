@@ -279,7 +279,7 @@ elif [ ${#PASSTHROUGH[@]} -gt 0 ]; then
 elif [ -n "$PROMPT" ]; then
   CONTAINER_CMD=(opencode run --standalone --auto --model "litellm/$MODEL" "$PROMPT")
 elif [ -t 0 ]; then
-  CONTAINER_CMD=(opencode --standalone --model "litellm/$MODEL")
+  CONTAINER_CMD=(opencode --standalone)
 else
   die "non-interactive use: pass --prompt TEXT or a command after --"
 fi

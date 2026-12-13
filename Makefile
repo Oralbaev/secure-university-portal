@@ -31,7 +31,7 @@ help:
 	  'make agent-key             Mint the gateway virtual key (free)' \
 	  'make agent-prompts         List the local demonstration prompt pack' \
 	  'make agent-export          Export workspace changes as a patch' \
-	  'make agent-verify          Run the 56-check sandbox contract' \
+	  'make agent-verify          Run the 58-check sandbox contract' \
 	  'make agent-test            Run backend tests and frontend checks offline' \
 	  'make agent-smoke           Run the OpenCode mock end-to-end test (free)' \
 	  'make gateway-up            Start the LiteLLM gateway and database' \
