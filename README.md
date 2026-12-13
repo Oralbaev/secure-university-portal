@@ -65,6 +65,23 @@ mock smoke, gateway logs). `make agent` starts the gateway, mints a virtual key
 on first use, and never runs OpenCode on the host. A local-only demonstration
 prompt pack is available with `make agent-prompts`; never commit it.
 
+Claude Code and Codex use their own subscription login instead of the gateway.
+They run only in hardened sandboxes with a per-tool egress allowlist, need no
+API credits, and do not get LiteLLM budgets, spend logs or guardrails:
+
+```bash
+make agent-login-claude    # first time: native Claude subscription login
+make agent-claude
+make agent-login-codex     # first time: native ChatGPT login
+make agent-codex
+make agent-verify-claude   # sandbox contract, no login/provider call
+make agent-verify-codex
+```
+
+Credentials live in `~/.local/share/uninet-agents/credentials/<tool>` (mode
+700), never in the repository or workspace. See
+[the operator guide](developer-hub/ai-agents.md#claude-code-and-codex).
+
 Never commit `.env.agents` or paste provider keys anywhere else. See
 [the operator guide](developer-hub/ai-agents.md) and
 [the hardening notes](docs/security/AI_AGENT_HARDENING.md).

@@ -25,6 +25,16 @@ litellm-db (Postgres: keys, budgets, spend logs)
 
 deps (one-shot npm ci) -- ai-prep (egress) --> npm registry
 mongo-test (tmpfs, no auth) -- ai-internal --> backend integration tests
+
+claude sandbox (native login, host bind-mount credentials)
+  |  ai-proxy-claude only (internal: true)
+  v
+claude-egress (CONNECT allowlist) -- ai-egress --> Anthropic
+
+codex sandbox (native login, host bind-mount credentials)
+  |  ai-proxy-codex only (internal: true)
+  v
+codex-egress (CONNECT allowlist) -- ai-egress --> ChatGPT / OpenAI auth
 ```
 
 The Compose project is `uninet-agents`, defined in `compose.agents.yaml`. The
@@ -44,6 +54,9 @@ and adds no new privileges.
 | Sandbox → internet | `ai-internal` is `internal: true`; external HTTP, HTTPS and DNS fail. LiteLLM is the only model path. |
 | Dependency install | `deps` runs once with egress on `ai-prep`, as the same non-root uid, read-only, without the workspace's agent process. |
 | Workspace → host repository | The workspace is a disposable export; the host checkout is never mounted or modified. |
+| Claude/Codex sandbox → provider | Only the per-tool egress proxy (`ai-proxy-<tool>`, `internal: true`); the proxy allows CONNECT to the observed provider hosts only. The sandbox never joins `ai-egress`, so bypassing the proxy still has no route. |
+| Subscription credential → sandbox | Native CLI login inside a one-off login container writes to a mode-700 host bind mount under `~/.local/share/uninet-agents/credentials/<tool>`. The host's real `~/.claude` / `~/.codex` is never mounted or copied; no LiteLLM key is involved. |
+| Credential volume → workspace | The credential bind mount is outside `/workspace`, is the only persistent writable path besides the workspace, and is never included in the patch. |
 
 The sandbox runs as the invoking host user (1000 locally, 1001 on GitHub
 runners) so the bind-mounted workspace is writable without host `chown`. The
@@ -100,8 +113,62 @@ read-only. System config outranks project config, so a workspace
 - disables updates and sharing.
 
 The entrypoint fails closed on a wrong uid/gid, a Docker socket, a missing
-gateway key or URL, an unwritable workspace/home, or an unreachable gateway. It
-waits for `/health/liveliness` before starting OpenCode.
+gateway key or URL (OpenCode), a missing credential directory or egress proxy
+(Claude/Codex), an unwritable workspace/home, or an unreachable model path. It
+waits for `/health/liveliness` before starting OpenCode and for the per-tool
+proxy before starting Claude Code or Codex.
+
+## Claude Code and Codex sandboxes
+
+These two tools are deliberately outside the LiteLLM gateway. They use their
+own subscription login, talk directly to their provider through a per-tool
+allowlisting proxy, and need no API credits. The trade-off is explicit: no
+gateway prompt guardrail, spend log or virtual-key budget applies to them.
+
+### Controls
+
+- Separate hardened services `claude` and `codex` under the `sandbox` profile,
+  built from the same base as OpenCode. Each runs as the host uid/gid with a
+  read-only root, dropped capabilities, `no-new-privileges`, tmpfs `/tmp`,
+  `/run` and `/home/agent`, resource limits, no Docker socket and no host home.
+- Credentials: native login only, written to a mode-700 host bind mount outside
+  the repository. The bind mount is the one persistent writable path besides the
+  disposable workspace. The host's existing CLI login is never copied. History
+  and transcripts are disabled (Claude `CLAUDE_CODE_SKIP_PROMPT_HISTORY`,
+  Codex `history.persistence = "none"`) so the credential volume does not
+  become a transcript store.
+- Claude Code reads a read-only `managed-settings.json` from
+  `/etc/claude-code/managed-settings.json`: `allowedProviders: ["anthropic"]`,
+  no bypass mode, and deny rules for `.env`, the credential directories, web
+  fetch/search and `git push`/`git remote`.
+- Codex reads a read-only `config.toml` in `CODEX_HOME`: ChatGPT login only,
+  file credential store, web search disabled, history off, analytics/OTel off.
+  The container is the sandbox, so Codex's own nested sandbox and approval
+  prompts are disabled; never run that configuration outside the sandbox.
+- Egress: each sandbox joins only `ai-internal` (mongo-test) and its
+  `ai-proxy-<tool>` network. The proxy joins `ai-proxy-<tool>` and `ai-egress`
+  and permits CONNECT only to allowlisted hosts; it terminates no TLS, stores no
+  responses and never sees the OAuth token. The starting allowlists are
+  `.anthropic.com` + `claude.ai`, and `chatgpt.com` + `auth.openai.com`. Narrow
+  or extend them only from observed traffic and record the reason.
+
+### Login and refresh
+
+`make agent-login-claude` / `make agent-login-codex` run the official CLI login
+flow in a one-off container with the credential bind mount. Codex uses
+`codex login --device-auth`; no callback port is published. The CLI refreshes
+its own token; no custom OAuth helper is used. Revoke locally with
+`make agent-remove-claude` / `make agent-remove-codex` and sign out at the
+provider.
+
+### Verification
+
+`scripts/agents/verify-cli-sandbox.sh --tool claude|codex` checks the inspect
+contract, the bind mounts, the internal/per-tool networks, no direct egress,
+the proxy deny path and a state-file patch export. Set
+`AGENT_VERIFY_PROVIDER_PROBE=1` to also prove an allowlisted provider host is
+reachable. The provider allow-path probe and the real login are manual and are
+not part of CI.
 
 ## Workspace and patch lifecycle
 
@@ -135,6 +202,8 @@ scripts/agents/verify-sandbox.sh        # 58-check contract + export safety
 scripts/agents/test-project.sh          # backend tests + frontend lint/build offline
 scripts/agents/smoke-opencode.sh        # OpenCode -> LiteLLM, mock provider, no cost
 bash scripts/agents/test-guardrails.sh  # guardrails, fail-closed, spend, revocation
+scripts/agents/verify-cli-sandbox.sh --tool claude   # Claude sandbox contract
+scripts/agents/verify-cli-sandbox.sh --tool codex    # Codex sandbox contract
 ```
 
 Current evidence (2026-12-13, local Docker):
@@ -153,6 +222,11 @@ Current evidence (2026-12-13, local Docker):
 - `test-guardrails.sh`: 13/13 detector tests and the integration checks for
   blocked credential/exfiltration/extraction/malicious-code prompts, log-only
   injection, fail-closed behavior, deterministic spend and key revocation.
+- `verify-cli-sandbox.sh --tool claude` and `--tool codex`: all checks passed,
+  including read-only root, per-tool proxy networks, credential bind mounts, no
+  direct egress, the proxy deny path and the state-file patch export. The real
+  login and the provider allow-path probe are manual and are not exercised by
+  CI.
 
 The real DeepSeek path is verified only when an operator runs
 `scripts/agents/smoke-opencode.sh --real` with `.env.agents`. That run costs a
@@ -176,6 +250,23 @@ not a portal release gate.
   spike can lag. Alerts are not wired into Prometheus/Loki in this phase.
 - Vault, GCP, TLS, IAP and production networking are out of scope for this
   stack and are not validated by these checks.
+- Claude Code and Codex are outside the gateway. They get no prompt guardrail,
+  spend log or virtual-key budget; the sandbox, the disposable workspace and the
+  egress allowlist are the controls. A compromised request can still send
+  attacker-controlled content to the provider.
+- The egress proxy is security-critical. The allowlist is hostname-based, so a
+  provider host change needs a reviewed config update. The sandbox never joins
+  `ai-egress`, so bypassing the proxy still has no route, but a proxy compromise
+  is an egress compromise.
+- The credential bind mount holds a bearer token. The agent can read its own
+  token, but cannot send it to a non-allowlisted host. History is disabled so
+  transcripts do not accumulate in the volume. Codex's `config.toml` is a
+  read-only file inside a writable credential volume, so the directory owner
+  could replace it; the network and container boundaries remain authoritative.
+  Claude's managed settings live in read-only `/etc` and cannot be replaced.
+- Native login and refresh are manual and are not covered by CI. Record the
+  observed credential paths, refresh hosts and token lifetime in the pull
+  request before tightening the allowlist.
 - Agent sessions and gateway logs are local only. Back up nothing from the
   sandbox; export patches instead.
 

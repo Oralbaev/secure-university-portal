@@ -80,10 +80,15 @@ Protected paths are enforced by `scripts/security/agent-policy.cjs` and
   internet egress; LiteLLM is the only model path and holds the provider key.
   `.env.agents` and the virtual key are local-only. See
   `docs/security/AI_AGENT_HARDENING.md` and `developer-hub/ai-agents.md`.
-- **Claude Code and Codex subscriptions are not gateway-covered.** They use
-  their own provider authentication and are run natively by each developer.
-  They do not get LiteLLM budgets, spend logs or guardrails. Never paste
-  secrets, `.env` contents, tokens or customer data into a prompt.
+- **Claude Code and Codex are sandbox-covered, not gateway-covered.** Each runs
+  only in its own hardened Docker sandbox with native subscription login and a
+  per-tool allowlisting egress proxy. No subscription credential is proxied
+  through LiteLLM and no API credits are required. They do not get LiteLLM
+  budgets, spend logs or prompt guardrails. Use `make agent-login-claude` /
+  `make agent-claude` and `make agent-login-codex` / `make agent-codex`.
+  Credentials live in a mode-700 host bind mount under
+  `~/.local/share/uninet-agents/credentials/<tool>`, never in the repository or
+  the workspace. Do not run these CLIs natively against this repository.
 - The agent workspace is a disposable `git archive HEAD` export; changes come
   back as a reviewed patch. Never execute untrusted workspace code on the host.
 

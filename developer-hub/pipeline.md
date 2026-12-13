@@ -92,6 +92,8 @@ workflow (`agents.yml`):
   deterministic spend and key revocation;
 - the sandbox contract (`verify-sandbox.sh`), including network isolation,
   mounts, capabilities and patch-export safety;
+- the Claude Code and Codex sandbox contract (`verify-cli-sandbox.sh`),
+  including native-login configuration, per-tool egress and credential mounts;
 - offline backend tests through `mongo-test` and the frontend lint/build;
 - an OpenCode → LiteLLM end-to-end smoke test against the mock provider.
 

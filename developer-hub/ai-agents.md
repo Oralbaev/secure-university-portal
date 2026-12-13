@@ -16,6 +16,8 @@ networks.
   The OpenCode image is about 900 MB; the gateway images are larger.
 - The scripts need `bash`, `git`, `curl`, `python3` and `openssl`.
 - No provider key is needed for the mock tests; `--real` needs a DeepSeek key.
+- Claude Code and Codex need their own subscription login. They do not use the
+  gateway and need no API credits.
 
 ## Make shortcuts
 
@@ -35,6 +37,12 @@ make agent-test
 make agent-smoke           # mock end-to-end, free
 make gateway-up / gateway-down / gateway-logs
 make agent-clean
+make agent-login-claude    # native Claude subscription login
+make agent-claude          # Claude Code in its sandbox
+make agent-login-codex     # native ChatGPT login
+make agent-codex           # Codex in its sandbox
+make agent-verify-claude / agent-verify-codex
+make agent-remove-claude / agent-remove-codex
 ```
 
 `KEY` defaults to `~/.config/uninet/opencode.key`; override it with
@@ -134,6 +142,63 @@ scripts/agents/export-patch.sh
 The export restores a trusted `.git/config` and disables hooks, filters,
 fsmonitor and external diff drivers, so a hostile workspace cannot execute host
 commands.
+
+## Claude Code and Codex
+
+These two tools are **sandbox-covered, not gateway-covered**. They use their own
+subscription login, talk directly to their provider through a per-tool
+allowlisting proxy, and need no API credits. They do not get LiteLLM budgets,
+spend logs or prompt guardrails.
+
+```sh
+# First time only: native login inside a one-off sandbox container.
+make agent-login-claude     # official claude auth login flow
+make agent-login-codex      # device-code flow; no callback port is published
+
+# Normal use (fresh git-archive workspace, TUI in the sandbox).
+make agent-claude
+make agent-codex
+
+# One prompt, optional model, optional patch export.
+make agent-claude PROMPT="run the backend tests" EXPORT=1
+make agent-codex PROMPT="summarise the failing test" MODEL=gpt-5.1-codex
+
+# Sandbox contract (no login, no provider call).
+make agent-verify-claude
+make agent-verify-codex
+```
+
+Credentials are written to
+`~/.local/share/uninet-agents/credentials/<tool>` by the login container, with
+mode 700. That directory is the only persistent writable path besides the
+disposable workspace. Do **not** mount or copy the host's real `~/.claude` or
+`~/.codex`; do not put credentials in the repository or a prompt.
+
+Each run uses `~/.local/share/uninet-agents/workspace-<tool>` and exports patches
+to the same `patches/` directory as OpenCode. `--export` uses the trusted-config
+restore, so the host never executes workspace code.
+
+The sandbox joins only `ai-internal` (the disposable MongoDB) and
+`ai-proxy-<tool>`; it never joins `ai-egress`. The proxy permits CONNECT only to
+the observed provider hosts and terminates no TLS. A non-allowlisted host gets a
+403 and direct egress has no route.
+
+To revoke:
+
+```sh
+make agent-remove-claude    # or agent-remove-codex
+# Then sign out at the provider so the server-side session/token is invalid.
+```
+
+Troubleshooting:
+
+| Symptom | Fix |
+| --- | --- |
+| Login finishes but the next run asks again | Check the credential directory is the default path or the same `AGENT_CREDENTIALS_ROOT`; check mode 700 and ownership. |
+| `credential directory is not writable` | The bind mount is owned by another uid; remove and recreate it with the wrapper, or fix ownership. |
+| Proxy returns 403 for a provider host | The host is not in the per-tool allowlist. Confirm the observed host and add it after review; do not open `ai-egress` to the sandbox. |
+| `ANTHROPIC_API_KEY must not be set` / `OPENAI_API_KEY must not be set` | Use native login; remove API-key variables from the shell or env file. |
+| Non-interactive run stalls on permissions | Use the interactive TUI, or add narrow `permissions.allow` rules to the project `.claude/settings.json`; managed deny rules still apply. |
 
 ## Demonstration prompt pack
 

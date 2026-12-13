@@ -57,6 +57,19 @@ jobs:
       - name: Run backend and frontend checks offline
         run: scripts/agents/test-project.sh --no-prep
 
+  cli-sandbox-contract:
+    name: Claude and Codex sandbox contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the Claude sandbox
+        run: scripts/agents/verify-cli-sandbox.sh --tool claude
+      - name: Verify the Codex sandbox
+        run: scripts/agents/verify-cli-sandbox.sh --tool codex
+
   sandbox-e2e:
     name: OpenCode mock end-to-end
     runs-on: ubuntu-latest

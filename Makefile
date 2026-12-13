@@ -14,6 +14,7 @@ ALIAS ?= dev-star-opencode
 BUDGET ?= 25
 PROMPT ?=
 EXPORT ?=
+MODEL ?=
 FORCE ?=
 PREP ?= 1
 NOPREP := $(if $(filter 0,$(PREP)),--no-prep,)
@@ -23,6 +24,8 @@ PROMPTS_DIR ?= $(HOME)/.local/share/uninet-agents/demo-prompts
 
 .PHONY: help agent agent-prep agent-key agent-prompt agent-shell agent-prompts \
 	agent-export agent-verify agent-test agent-smoke agent-clean \
+	agent-claude agent-codex agent-login-claude agent-login-codex \
+	agent-verify-claude agent-verify-codex agent-remove-claude agent-remove-codex \
 	gateway-up gateway-down gateway-logs
 
 help:
@@ -41,8 +44,17 @@ help:
 	  'make gateway-down          Stop the gateway (keeps the database volume)' \
 	  'make gateway-logs          Follow the gateway log' \
 	  'make agent-clean           Remove the sandbox workspace and state' \
+	  'make agent-claude          Run Claude Code in its sandbox (native login)' \
+	  'make agent-codex           Run Codex in its sandbox (native login)' \
+	  'make agent-login-claude    Run the official Claude Code login flow' \
+	  'make agent-login-codex     Run the official Codex login flow' \
+	  'make agent-verify-claude   Run the Claude sandbox contract' \
+	  'make agent-verify-codex    Run the Codex sandbox contract' \
+	  'make agent-remove-claude   Remove local Claude credentials (sign out too)' \
+	  'make agent-remove-codex    Remove local Codex credentials (sign out too)' \
 	  '' \
 	  'Variables: KEY=... ENV_FILE=... ALIAS=... BUDGET=... EXPORT=1 FORCE=1 PREP=0' \
+	  'MODEL=... for agent-claude/agent-codex; PROMPT="..." for one prompt.' \
 	  'PREP=0 reuses the existing workspace (for fixtures added after agent-prep).' \
 	  'The gateway must run with .env.agents; make agent-key starts it.'
 
@@ -103,6 +115,32 @@ agent-smoke:
 
 agent-clean:
 	@$(AGENTS)/run.sh --clean
+
+# Claude Code and Codex use native subscription login and the per-tool egress
+# proxy. They do not use the LiteLLM gateway and need no provider key here.
+agent-claude:
+	@$(AGENTS)/run-cli.sh --tool claude $(if $(PROMPT),--prompt "$(PROMPT)",) $(if $(MODEL),--model "$(MODEL)",) $(if $(EXPORT),--export,)
+
+agent-codex:
+	@$(AGENTS)/run-cli.sh --tool codex $(if $(PROMPT),--prompt "$(PROMPT)",) $(if $(MODEL),--model "$(MODEL)",) $(if $(EXPORT),--export,)
+
+agent-login-claude:
+	@$(AGENTS)/run-cli.sh --tool claude --login
+
+agent-login-codex:
+	@$(AGENTS)/run-cli.sh --tool codex --login
+
+agent-verify-claude:
+	@$(AGENTS)/verify-cli-sandbox.sh --tool claude
+
+agent-verify-codex:
+	@$(AGENTS)/verify-cli-sandbox.sh --tool codex
+
+agent-remove-claude:
+	@$(AGENTS)/remove-credentials.sh --tool claude
+
+agent-remove-codex:
+	@$(AGENTS)/remove-credentials.sh --tool codex
 
 gateway-up:
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }

@@ -7,15 +7,22 @@ tooling, not part of the portal production stack.
 ## Layout
 
 - `compose.agents.yaml` — LiteLLM, Postgres, the private networks and the
-  `sandbox` profile (`opencode`, `deps`, `mongo-test`).
+  `sandbox` profile (`opencode`, `claude`, `codex`, the two egress proxies,
+  `deps`, `mongo-test`).
 - `compose.agents.ci.yaml` — CI overlay with a deterministic mock provider.
 - `litellm/config.yaml` — DeepSeek model, virtual-key defaults and guardrail.
 - `litellm/config.ci.yaml` — mock model with fixed per-token pricing.
 - `litellm/guardrails/` — pure detectors, policy and LiteLLM adapter.
 - `litellm/mock_openai.py` — CI-only OpenAI-compatible mock.
-- `Dockerfile` + `entrypoint.sh` — Node 22 + OpenCode 2.5.1, non-root image.
+- `Dockerfile` + `entrypoint.sh` — Node 22 base with `opencode`, `claude` and
+  `codex` targets; non-root images.
 - `opencode/opencode.json` — system config, mounted read-only at
   `/etc/opencode/opencode.json`.
+- `claude/managed-settings.json` — Claude Code managed policy, mounted read-only
+  at `/etc/claude-code/managed-settings.json`.
+- `codex/config.toml` — Codex native-login policy, mounted read-only inside
+  `CODEX_HOME`.
+- `egress/` — pinned Squid images and the per-tool CONNECT allowlists.
 
 ## First start
 
@@ -115,6 +122,46 @@ The system OpenCode config is mounted read-only at `/etc/opencode/opencode.json`
 and outranks any project config, so a workspace `opencode.json` cannot add
 providers or loosen permissions. External DNS may still resolve through
 Docker's embedded resolver; egress is the enforced boundary.
+
+## Claude Code and Codex sandboxes
+
+These two tools bypass LiteLLM on purpose. They use the official subscription
+login and talk directly to their provider through a per-tool allowlisting
+CONNECT proxy. No API credits are required, and no provider key or LiteLLM
+virtual key is mounted into the sandbox.
+
+```sh
+# First time: native login inside a one-off sandbox container.
+make agent-login-claude     # official claude auth login flow
+make agent-login-codex      # device-code flow
+
+make agent-claude
+make agent-codex
+make agent-verify-claude
+make agent-verify-codex
+make agent-remove-claude    # then sign out at the provider
+make agent-remove-codex
+```
+
+Credentials live in `~/.local/share/uninet-agents/credentials/<tool>` (mode
+700). That host bind mount is the only persistent writable path besides the
+disposable workspace; the host's real `~/.claude` / `~/.codex` is never mounted
+or copied. History is disabled so the volume does not collect transcripts.
+Use the wrapper or Make targets: they create the mode-700 directory with the
+host uid. A direct `docker compose run` can create a root-owned directory and
+the entrypoint will refuse it.
+
+Each sandbox joins only `ai-internal` (mongo-test) and `ai-proxy-<tool>`. The
+egress proxy joins `ai-proxy-<tool>` and `ai-egress`, permits CONNECT only to
+the allowlisted provider hosts, terminates no TLS and stores no responses. A
+non-allowlisted host gets a 403; direct egress has no route. The starting
+allowlists are `.anthropic.com` + `claude.ai` and `chatgpt.com` +
+`auth.openai.com`; narrow them from observed traffic in the discovery run.
+
+These tools do not get LiteLLM budgets, spend logs or prompt guardrails. That is
+the documented sandbox-covered trade-off. Use `scripts/agents/verify-cli-sandbox.sh
+--tool claude|codex` for the contract; the real login and provider allow-path are
+manual. See `docs/security/AI_AGENT_HARDENING.md` and the T21/T22 runbooks.
 
 ## Tests
 

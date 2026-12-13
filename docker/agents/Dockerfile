@@ -1,19 +1,21 @@
 # syntax=docker/dockerfile:1.7
-# Isolated OpenCode sandbox for the local UNINET AI gateway.
+# Isolated coding-agent sandboxes for the local UNINET AI tooling.
 #
-# The image is deliberately small: Node (for the repository tests), git (for
-# the disposable baseline) and one pinned OpenCode release. It has no package
-# manager reachability at runtime; dependencies are prepared once by the
-# `deps` Compose service while the sandbox itself stays on `ai-internal`.
+# Targets:
+#   opencode  - the gateway-covered OpenCode TUI (default)
+#   claude    - Claude Code with native subscription login
+#   codex     - Codex CLI with native ChatGPT login
+#
+# The Claude and Codex targets talk directly to their provider through the
+# per-tool egress proxy. They do not use LiteLLM and receive no provider key.
+#
+# The image is deliberately small: Node (for the repository tests and the
+# CLIs), git and curl. There is no package manager reachability at runtime.
 
 ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
-FROM ${NODE_IMAGE}
+FROM ${NODE_IMAGE} AS base
 
-ARG OPENCODE_VERSION=2.5.1
-# The sandbox runs as the invoking host user so the bind-mounted workspace is
-# writable without host chown. Local development is 1000; GitHub runners are
-# 1001. Compose and the scripts pass these through.
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 
@@ -23,12 +25,41 @@ ENV NODE_ENV=development \
     NPM_CONFIG_UPDATE_NOTIFIER=false
 
 # ca-certificates is used by TLS clients inside the sandbox, but the sandbox
-# network has no route off `ai-internal`, so it cannot reach the internet.
-# git is needed for the disposable baseline and for the agent's own diffs.
-# curl gives the demo a realistic egress attempt that fails at the network.
+# network has no route off its internal networks; the egress proxy is the only
+# path for the Claude/Codex images. git is needed for the disposable baseline
+# and for the agent's own diffs. curl gives the demo a realistic egress attempt.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && apt-get install -y --no-install-recommends ca-certificates curl git bash \
     && rm -rf /var/lib/apt/lists/*
+
+COPY entrypoint.sh /usr/local/bin/agent-entrypoint.sh
+
+# Never run as root. The uid/gid matches the host owner of the workspace. The
+# node base image already has uid 1000; use it when it matches so the build
+# does not try to create a duplicate account.
+RUN chmod 0555 /usr/local/bin/agent-entrypoint.sh \
+    && set -eu; \
+       if ! getent group "${AGENT_GID}" >/dev/null; then \
+         groupadd --gid "${AGENT_GID}" agent; \
+       fi; \
+       if ! getent passwd "${AGENT_UID}" >/dev/null; then \
+         useradd --uid "${AGENT_UID}" --gid "${AGENT_GID}" \
+           --home-dir /home/agent --shell /bin/bash agent; \
+       fi; \
+       mkdir -p /workspace /home/agent; \
+       chown "${AGENT_UID}:${AGENT_GID}" /workspace /home/agent
+
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/agent-entrypoint.sh"]
+
+# ---------------------------------------------------------------------------
+# OpenCode: the LiteLLM-gateway-covered path.
+# ---------------------------------------------------------------------------
+FROM base AS opencode
+
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+ARG OPENCODE_VERSION=2.5.1
 
 # Install by exact version and refuse to build if the binary reports anything
 # else. npm's optional platform packages pull the matching prebuilt binary.
@@ -47,26 +78,57 @@ RUN npm_config_cache=/tmp/npm-cache \
        done \
     && rm -rf /tmp/npm-cache
 
-COPY entrypoint.sh /usr/local/bin/agent-entrypoint.sh
-
-RUN chmod 0555 /usr/local/bin/agent-entrypoint.sh \
-    && set -eu; \
-       if ! getent group "${AGENT_GID}" >/dev/null; then \
-         groupadd --gid "${AGENT_GID}" agent; \
-       fi; \
-       if ! getent passwd "${AGENT_UID}" >/dev/null; then \
-         useradd --uid "${AGENT_UID}" --gid "${AGENT_GID}" \
-           --home-dir /home/agent --shell /bin/bash agent; \
-       fi; \
-       mkdir -p /workspace /home/agent; \
-       chown "${AGENT_UID}:${AGENT_GID}" /workspace /home/agent
-
-# Never run as root. The uid/gid matches the host owner of the workspace.
 USER ${AGENT_UID}:${AGENT_GID}
-
-WORKDIR /workspace
-
-ENTRYPOINT ["/usr/local/bin/agent-entrypoint.sh"]
 
 # `docker compose run opencode` opens the TUI; scripts pass `opencode run ...`.
 CMD ["opencode", "--standalone"]
+
+# ---------------------------------------------------------------------------
+# Claude Code: native subscription login, direct provider egress.
+# ---------------------------------------------------------------------------
+FROM base AS claude
+
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+ARG CLAUDE_VERSION=2.1.346
+
+RUN npm_config_cache=/tmp/npm-cache \
+    npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
+    && claude --version | grep -F "${CLAUDE_VERSION}" \
+    && rm -rf /tmp/npm-cache
+
+# Keep the CLI from trying to update or phone home. The egress allowlist also
+# blocks these hosts, but disabling them avoids noisy failures.
+ENV CLAUDE_CONFIG_DIR=/home/agent/.claude \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 \
+    DISABLE_AUTOUPDATER=1 \
+    DISABLE_TELEMETRY=1 \
+    DISABLE_ERROR_REPORTING=1
+
+USER ${AGENT_UID}:${AGENT_GID}
+
+CMD ["claude"]
+
+# ---------------------------------------------------------------------------
+# Codex CLI: native ChatGPT login, direct provider egress.
+# ---------------------------------------------------------------------------
+FROM base AS codex
+
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+ARG CODEX_VERSION=0.177.4
+
+RUN npm_config_cache=/tmp/npm-cache \
+    npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" \
+    && codex --version | grep -F "${CODEX_VERSION}" \
+    && rm -rf /tmp/npm-cache
+
+ENV CODEX_HOME=/home/agent/.codex
+
+USER ${AGENT_UID}:${AGENT_GID}
+
+CMD ["codex"]
+
+# Keep `docker build` without an explicit target on the OpenCode image.
+FROM opencode AS default

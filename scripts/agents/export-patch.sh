@@ -74,12 +74,17 @@ else
   IFS=$'\t' read -r state_ws state_baseline state_config < <(
     node -e '
 const fs = require("node:fs");
+const path = require("node:path");
 const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 if (!s || typeof s.workspace !== "string" || typeof s.baseline !== "string") {
   throw new Error("malformed state file");
 }
-process.stdout.write([s.workspace, s.baseline, process.argv[2]].join("\t") + "\n");
-' "$STATE_FILE" "$STATE_ROOT/state/git-config.trusted"
+process.stdout.write([
+  s.workspace,
+  s.baseline,
+  path.join(path.dirname(process.argv[1]), "git-config.trusted"),
+].join("\t") + "\n");
+' "$STATE_FILE"
   ) || die "cannot read $STATE_FILE" 2
 
   if [ -n "$WORKSPACE" ] && [ "$(realpath -m "$WORKSPACE")" != "$(realpath -m "$state_ws")" ]; then
@@ -176,7 +181,7 @@ fi
 
 if [ "$CLEAN" = 1 ]; then
   rm -rf -- "$WORKSPACE"
-  rm -f -- "$STATE_FILE" "$STATE_ROOT/state/git-config.trusted"
+  rm -f -- "$STATE_FILE" "$(dirname "$STATE_FILE")/git-config.trusted"
   echo "export-patch.sh: removed $WORKSPACE" >&2
 fi
 
