@@ -83,7 +83,7 @@ the build args, mounts and env, and the entrypoint refuses any other identity.
 - only the `ai-internal` network, no published ports, no Docker socket, no host
   credential mounts.
 
-The image is Node 22 bookworm-slim (digest-pinned) with git and OpenCode
+The image is Node 22 bookworm-slim (digest-pinned) with git, curl and OpenCode
 **2.5.1 exactly**. The build fails if `opencode --version` differs. It contains
 only the resolved platform binary; the other linux-x64 variants and the npm
 cache are removed in the same layer.

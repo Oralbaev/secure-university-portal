@@ -25,8 +25,9 @@ ENV NODE_ENV=development \
 # ca-certificates is used by TLS clients inside the sandbox, but the sandbox
 # network has no route off `ai-internal`, so it cannot reach the internet.
 # git is needed for the disposable baseline and for the agent's own diffs.
+# curl gives the demo a realistic egress attempt that fails at the network.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git \
+    && apt-get install -y --no-install-recommends ca-certificates curl git \
     && rm -rf /var/lib/apt/lists/*
 
 # Install by exact version and refuse to build if the binary reports anything
