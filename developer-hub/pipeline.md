@@ -18,7 +18,7 @@ See [Security Reports](./security-reports.md) for the workflow summary and downl
 PR to main / push to main
   |-- Quality, Semgrep, npm audit, Gitleaks, and Developer Hub
   |-- Build once -> Trivy JSON and CycloneDX -> reload archives -> smoke test
-  |-- Existing DAST gate -> blocked while its adapter is unavailable
+  |-- Isolated WAF stack -> ZAP baseline, authenticated passive scan and HTTP fuzzing
   |-- Delivery evidence -> summary and 30-day report artifact
 
 Protected main push + explicit GHCR opt-in
@@ -42,7 +42,7 @@ The workflow builds once from tracked component files, with local dotenv files, 
 
 Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/backend` and `ghcr.io/<owner>/<repository>/frontend`. A SHA tag identifies the source commit. The registry manifest digest identifies immutable image content. Only the protected `main` push publication job has `packages: write`. A maintainer can set `GHCR_PUBLISH_ENABLED=true` in **Settings → Secrets and variables → Actions → Variables** after approval and a successful integrated run. Verify package visibility and grant only the intended consumers read access. For a private local pull, authenticate with an authorized package-read credential through standard input.
 
-[Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. The container workflow performs no deployment.
+[Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. Successful protected-main delivery triggers a separate deployment workflow. Both automatic and manual runs require production environment approval. The VM verifies the running images and performs the deployed HTTPS security smoke test, and the deployment run retains release-linked evidence.
 
 ### Offline review
 
@@ -58,8 +58,8 @@ node scripts/delivery/report.cjs review <security-input> <delivery-artifact> <hi
 ```
 
 Open `index.html` in the output directory. It also contains JSON and Markdown summaries.
-The existing delivery report still uploads available sanitized evidence for 30 days
-after gate failures. The DAST adapter and live HTTP fuzzing are unavailable in CI.
+The delivery report uploads available sanitized evidence for 30 days after gate
+failures. The [post-deployment security smoke test](./infrastructure.md#post-deployment-security-smoke-test) records two anonymous HTTPS checks in the deployment run. The [separate passive DAST proposal](./infrastructure.md#separate-passive-dast-proposal) requires independent authorization and release-specific triage.
 
 ## Run checks locally
 

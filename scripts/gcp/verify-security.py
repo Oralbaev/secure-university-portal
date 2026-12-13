@@ -79,7 +79,7 @@ def host_report(results):
         results.record(CHECKS[6], driver == "json-file" and options.get("max-size") == "10m" and options.get("max-file") == "3")
 
     receipt, site_path = ROOT / "state/current.json", Path("/etc/uninet/deployment.json")
-    if not (receipt.is_file() and site_path.is_file()):
+    if (ROOT / "state/pending.json").exists() or not (receipt.is_file() and site_path.is_file()):
         return
     site = settings(json.loads(site_path.read_text()))
     recorded = json.loads(receipt.read_text())

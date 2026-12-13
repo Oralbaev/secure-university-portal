@@ -51,6 +51,17 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release(data, REPO)
 
+    def test_publisher_ids_and_oci_config_are_independent_in_old_and_new_receipts(self):
+        manifest = candidate()
+        manifest["images"]["backend"]["imageId"] = "sha256:" + "c" * 64
+        receipt = dict(manifest, persistent_volumes={"mongo": "data", "vault": "raft"})
+        self.assertEqual(release(receipt, REPO), manifest)
+        for field in ("imageId", "configDigest"):
+            invalid = copy.deepcopy(receipt)
+            invalid["images"]["backend"][field] = "sha256:invalid"
+            with self.assertRaises(ValueError):
+                release(invalid, REPO)
+
     @unittest.skipUnless(os.environ.get("UNINET_TEST_COMPOSE"), "Set UNINET_TEST_COMPOSE=1 to render Compose locally.")
     def test_compose_requires_authorized_images_private_networks_and_named_volumes(self):
         config = render_contract()
