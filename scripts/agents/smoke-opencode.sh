@@ -192,8 +192,14 @@ else
   salt=$(env_value "$ENV_FILE" LITELLM_SALT_KEY)
   postgres=$(env_value "$ENV_FILE" POSTGRES_PASSWORD)
   provider=$(env_value "$ENV_FILE" DEEPSEEK_API_KEY)
-  case "$master" in sk-*) ;; *) die "LITELLM_MASTER_KEY must start with sk-" ;; esac
-  case "$salt" in sk-*) ;; *) die "LITELLM_SALT_KEY must start with sk-" ;; esac
+  case "$master" in
+    sk-*) ;;
+    *) die "LITELLM_MASTER_KEY must start with sk-" ;;
+  esac
+  case "$salt" in
+    sk-*) ;;
+    *) die "LITELLM_SALT_KEY must start with sk-" ;;
+  esac
   case "$postgres" in
     *[!0-9a-fA-F]*|'') die "POSTGRES_PASSWORD must be hex for the DATABASE_URL" ;;
   esac
@@ -288,11 +294,12 @@ echo "smoke-opencode.sh: checking spend"
 after=0
 for _ in $(seq 1 60); do
   after=$(spend_value "$base" "$key" "$master")
-  if python3 - "$before" "$after" <<'PY'
+  status=0
+  python3 - "$before" "$after" <<'PY' || status=$?
 import sys
 raise SystemExit(0 if float(sys.argv[2]) > float(sys.argv[1]) else 1)
 PY
-  then
+  if [ "$status" -eq 0 ]; then
     break
   fi
   sleep 1

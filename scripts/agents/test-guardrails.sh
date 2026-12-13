@@ -186,12 +186,13 @@ after="$before"
 # LiteLLM flushes entity spend in batches (default 10s plus jitter).
 for _ in $(seq 1 60); do
   after="$(spend_value)"
-  if python3 - "$before" "$after" <<'PY'
+  status=0
+  python3 - "$before" "$after" <<'PY' || status=$?
 import sys
 before, after = float(sys.argv[1]), float(sys.argv[2])
 raise SystemExit(0 if after > before else 1)
 PY
-  then
+  if [ "$status" -eq 0 ]; then
     break
   fi
   sleep 1

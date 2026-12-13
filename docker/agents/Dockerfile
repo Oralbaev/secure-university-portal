@@ -76,15 +76,15 @@ USER root
 # npm installs every linux-x64 variant it can match (glibc, musl and the
 # no-AVX2 baseline), which is ~1.1 GB of duplicate binaries. Keep only the one
 # the `opencode` entry point resolves to and drop the npm cache in the same
-# layer so neither lands in the image.
-RUN npm_config_cache=/tmp/npm-cache \
-    npm install --global --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}" \
+# layer so neither lands in the image. The prune loop lives in a script so the
+# Dockerfile stays parseable by the SAST Dockerfile parser.
+COPY prune-opencode.sh /usr/local/bin/prune-opencode.sh
+
+RUN chmod 0555 /usr/local/bin/prune-opencode.sh \
+    && npm_config_cache=/tmp/npm-cache \
+       npm install --global --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}" \
     && test "$(opencode --version)" = "opencode v${OPENCODE_VERSION}" \
-    && target=$(readlink -f /usr/local/bin/opencode) \
-    && for dir in /usr/local/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-*; do \
-         [ -d "$dir" ] || continue; \
-         case "$target" in "$dir"/*) ;; *) rm -rf "$dir" ;; esac; \
-       done \
+    && /usr/local/bin/prune-opencode.sh \
     && rm -rf /tmp/npm-cache
 
 USER ${AGENT_UID}:${AGENT_GID}
