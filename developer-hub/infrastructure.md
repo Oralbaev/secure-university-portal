@@ -1,6 +1,6 @@
 # Infrastructure & Deployment
 
-UNINET runs on a private Ubuntu 24.04 Compute Engine VM. The [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) links the successful GCP deployment of `c322381` and operator checks. See the [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) and [software delivery flow](./pipeline.md#software-delivery). The provisioning steps below describe initial setup and controlled replacement.
+UNINET runs on a private Ubuntu 24.04 Compute Engine VM. The [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) records the [automatic GCP deployment](https://github.com/Oralbaev/secure-university-portal/actions/runs/49154050347) of `0e2ef58` after production approval, along with operator checks. See the [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) and [software delivery flow](./pipeline.md#software-delivery). The provisioning steps below describe initial setup and controlled replacement.
 
 | Layer | Control and source |
 | --- | --- |
@@ -153,6 +153,8 @@ Every deployment, retry and rollback runs Compose with `--wait`, checks the API'
 
 ### Confirm automatic deployment
 
+**Confirmed for [PR #30](https://github.com/Oralbaev/secure-university-portal/pull/30).** [Container delivery 49153319839](https://github.com/Oralbaev/secure-university-portal/actions/runs/49153319839) succeeded on `main`. GitHub recorded `workflow_run` for [deployment 49154050347](https://github.com/Oralbaev/secure-university-portal/actions/runs/49154050347), approval for `gcp-production`, and success for both jobs. The [release artifacts](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#release-artifacts) identify the exact revision. Use the checklist below for subsequent releases.
+
 In **Settings** check the following before enabling the release flags.
 
 - **General** and **Rules → Rulesets** (or **Branches**) — default branch `main`, effective protection and required checks. Both workflow files must be enabled on main. In **Actions → General**, allow the pinned actions and ensure organization policies permit the existing job permissions for GHCR publication and OIDC.
@@ -198,7 +200,7 @@ A different deployment manifest or invalid state blocks the operation. Earlier p
 
 ### Separate passive DAST proposal
 
-Only the offline [aggregate evidence checker](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#offline-evidence-review) has local synthetic tests. It cannot collect traffic, attest to live identity or run ZAP. No environment, access path or deployment job is added for this proposal.
+Only the offline [aggregate evidence checker](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#offline-evidence-review) has local synthetic tests. It cannot collect traffic, attest to live identity or run ZAP. No environment, access path or deployment job is added for this proposal. See the [required evidence for acceptance](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#passive-dast-evidence-required).
 
 **Pending separate authorization.** The release owner and an independent reviewer approve the exact SHA, both image references, private target, synthetic account, read-only scope, request and time budgets, and operator for a single review window. Use the existing private operator access and verified TLS trust. Keep deployment credentials, Docker access, real user accounts and production secrets outside the analysis environment.
 
@@ -243,11 +245,11 @@ key rejection offers explicit consent to register the existing public key for
 ports 3000, 9090 and 9093. `-CaFile` supplies trust for the readiness probe
 without changing Windows global certificate trust.
 
-The operator reported a temporary Windows Schannel revocation-checking limitation during the final connection. See the [operator confirmation](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-confirmation). The script still uses its original TLS checks.
+The operator reported a temporary Windows Schannel revocation-checking limitation during the earlier `c322381` demonstration. See the [operator confirmation](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-confirmation). The script still uses its original TLS checks.
 
 ## Live deployment and defense evidence
 
-Use the [release evidence for c322381](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) for the final demonstration. It distinguishes Actions results, operator confirmation and coverage still to be verified.
+Use the [Final requirements matrix](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#final-requirements) and [deployment evidence](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#release-artifacts) for `0e2ef58`. The operator verified the portal, Grafana, Prometheus, Alertmanager and Loki log access. Show the earlier manual deployment only as history.
 
 ### Earlier demonstration on 59ae042
 

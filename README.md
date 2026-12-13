@@ -32,7 +32,11 @@ Open the local URL printed by VitePress. For a production build, run `npm run do
 
 ## Private GCP deployment
 
-The [release evidence](docs/RUNTIME_SECURITY_EVIDENCE.md) records the successful deployment of `c322381`, CI jobs and operator checks. The private VM publishes only WAF HTTPS on loopback. Authorized operators use [IAP and SSH forwarding](developer-hub/infrastructure.md#windows-demonstration-access). Monitoring ports remain unpublished. Vault Agent supplies backend secrets.
+[PR #30](https://github.com/Oralbaev/secure-university-portal/pull/30) merged as [`0e2ef58`](https://github.com/Oralbaev/secure-university-portal/commit/0e2ef5891b2bdc4bfb0803d7950d9abff5a576fc). [Container delivery](https://github.com/Oralbaev/secure-university-portal/actions/runs/49153319839) published the validated images. Its completion triggered [automatic GCP deployment](https://github.com/Oralbaev/secure-university-portal/actions/runs/49154050347) through `workflow_run`. The production environment recorded approval and both deployment jobs passed.
+
+See the [Final requirements matrix](docs/RUNTIME_SECURITY_EVIDENCE.md#final-requirements) and [deployment evidence](docs/RUNTIME_SECURITY_EVIDENCE.md#release-artifacts). The deployed HTTPS smoke passed. Separate passive DAST of this release remains **open**.
+
+The private VM publishes only WAF HTTPS on loopback. Authorized operators use [IAP and SSH forwarding](developer-hub/infrastructure.md#windows-demonstration-access). Monitoring ports remain unpublished. Vault Agent supplies backend secrets.
 
 ## Project documentation
 

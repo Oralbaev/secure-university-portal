@@ -156,7 +156,7 @@ failures**. Status distribution:
 
 ## Separate deployed evidence
 
-The profiles and acceptance summary on this page cover isolated testing. The deployed HTTPS smoke result cannot establish passive DAST coverage. The [offline reviewer](../RUNTIME_SECURITY_EVIDENCE.md#offline-evidence-review) accepts only anonymized aggregate counts and release identifiers. Its tests use invented inputs. No deployed ZAP result is recorded. The [separate authorization proposal](../../developer-hub/infrastructure.md#separate-passive-dast-proposal) remains pending.
+[Delivery 49153319839](https://github.com/Oralbaev/secure-university-portal/actions/runs/49153319839/job/151205295119) passed the isolated DAST gate for `0e2ef58`. [Deployment 49154050347](https://github.com/Oralbaev/secure-university-portal/actions/runs/49154050347/job/151207370979) passed the anonymous HTTPS smoke test. The acceptance summary below applies only to isolated testing. **Deployed passive DAST remains open.** The [proposal](../../developer-hub/infrastructure.md#separate-passive-dast-proposal) and [evidence requirements](../RUNTIME_SECURITY_EVIDENCE.md#passive-dast-evidence-required) describe what is missing. Only synthetic inputs have been used for the offline importer.
 
 ## Acceptance summary
 
