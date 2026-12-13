@@ -22,4 +22,8 @@ Use search and filters to narrow the HTML report by severity, scanner, or compon
 
 ## Container delivery reports
 
-Open a run of the [Container delivery workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/container-delivery.yml) and download **delivery-security-reports**. Its offline dashboard uses the same layout and filters for Trivy and DAST. Read the Trivy JSON for affected packages, installed versions, fixes and advisory references. The ZAP HTML and JSON are present when the teammate adapter returns reports for the isolated application. An incomplete result blocks delivery. See the [pipeline](./pipeline.md#student-3-integration-contract) for the required integration files.
+Open a run of the [Container delivery workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/container-delivery.yml) and download **delivery-security-reports**. Its offline dashboard uses the same layout and filters for Trivy and DAST. Read the Trivy JSON for affected packages, installed versions, fixes and advisory references. Review the isolated DAST evidence with the [delivery gates](./pipeline.md#secure-container-delivery). Missing required evidence blocks release.
+
+## Deployed release
+
+Use the [runtime evidence index](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) to find the main commit, six runs, release manifest archive and deployment evidence archive. The deployment job checks anonymous HTTPS responses. The index lists manual operator checks separately.

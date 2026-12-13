@@ -2,7 +2,7 @@
 
 This plan describes how the UNINET team detects, triages, contains, recovers
 from and reviews security incidents. It applies to the application, the
-container stack, the edge WAF, the local monitoring tier and the local AI
+container stack, the edge WAF, the local and GCP monitoring tiers and the local AI
 developer-tooling stack (gateway, sandbox and agent).
 
 The plan uses synthetic development data only. Never copy real student records,
@@ -50,11 +50,11 @@ assigned at the start of a SEV1 or SEV2.
 
 | Source | Signal | Where to look |
 |---|---|---|
-| Prometheus alerts | API down, 5xx ratio, Mongo down, auth-failure spike, container restart, disk/memory pressure, open SEV1 | Prometheus **Alerts**, Alertmanager (`127.0.0.1:9093`), optional Telegram delivery |
+| Prometheus rules | API down, 5xx ratio, Mongo down, auth-failure spike, container restart, disk/memory pressure, open SEV1 | Prometheus **Alerts**, Alertmanager (local or SSH-forwarded port 9093), Telegram notification |
 | Grafana dashboards | API latency/errors, containers, Mongo state, auth failures, security incidents | `uninet-api`, `uninet-containers`, `uninet-mongo`, `uninet-auth`, `uninet-security` |
-| Loki | Structured API and WAF logs, incident audit events | Grafana Explore or Loki API |
+| Loki | Filtered API and WAF logs | Grafana Explore or authorized internal Loki access |
 | Audit log | Sign-ins, account/role changes, grade/enrollment changes, incident changes | Admin **Audit log** page or `/api/audit` |
-| WAF audit log | Blocked SQLi/XSS/traversal and anomaly scores | `docker compose logs waf` (JSON, `AHZ` parts) |
+| WAF audit log | Response status, request ID, method and matched rule IDs | Filtered WAF events in Loki |
 | DAST and fuzzing | New High/Medium findings, server errors, transport failures | `security-reports/` (local), committed sanitized evidence |
 | AI gateway spend and guardrail logs | Blocked credential, exfiltration or malicious-code requests; spend spikes; budget or rate-limit events | `docker compose --env-file .env.agents -f compose.agents.yaml logs litellm`; LiteLLM spend logs and `/key/info` (local, once the AI stack is enabled) |
 | AI agent container | Agent commands, sandbox events and workspace changes; prompt content is not logged by design | `docker compose --env-file .env.agents -f compose.agents.yaml logs opencode`; exported patch and container metadata under the local agent workspace (once the AI stack is enabled) |
@@ -111,20 +111,20 @@ match the observed behavior.
 | T4 | Student or teacher performs admin actions | Review role, status, grade and enrollment changes in the audit log. | Remove the role or disable the account, revert unauthorized changes, revoke tokens and review administrator routes. |
 | T5 | Unauthorized access to products or private data | Determine whether the route is public or the filter is too broad. | Restrict the route, correct the filter, review exposure and add an authorization test. |
 | T6 | Malformed input corrupts data | Capture a sanitized payload and the affected records. | Disable the write path if needed, fix validation, repair data from a known-good source and add boundary tests. |
-| T7 | Secret exposed through source control or a build | Identify the secret and its reachable history or bundle. | Rotate the secret, redeploy, coordinate history cleanup, run a full secret scan and add a blocking scan gate. |
+| T7 | Secret exposed through source control or a build | Identify the secret and its reachable history or bundle. | Rotate the secret, redeploy, coordinate history cleanup, run a full secret scan and verify the existing Gitleaks gate. |
 | T8 | Sensitive data in logs or error responses | Locate the log stream and confirm whether it left the host (for example Telegram). | Stop the export, rotate any exposed credential, purge affected logs, fix redaction and review log access. |
 | T9 | Denial of service or resource exhaustion | Check API latency, 5xx, CPU/memory, connection counts and request patterns. | Apply WAF/source blocks, tighten rate limits, restart the affected service and verify recovery before closing. |
 | T10 | Traffic intercepted or modified | Check TLS termination, certificate validity, redirect behavior and proxy headers. | Enforce HTTPS, replace the certificate, rotate credentials/tokens if exposure is possible and review HSTS. |
 | T11 | Dependency or package compromise | Identify the package version and when it entered the build. | Pin or revert the dependency, rebuild from clean inputs, rotate secrets, scan the image and publish an advisory if needed. |
 | T12 | Container escape | Isolate the host from the network, preserve container and host evidence, and do not reuse the host. | Kill the container, rebuild the host, rotate every secret it could reach, review capabilities/mounts and add runtime detection. |
-| T13 | Image supply-chain compromise | Stop pulls of the affected image and identify running containers. | Pin a known-good digest, rebuild from a clean base, rotate secrets, verify image provenance and add scanning gates. |
+| T13 | Image supply-chain compromise | Stop pulls of the affected image and identify running containers. | Pin a known-good digest, rebuild from a clean base, rotate secrets, review image provenance and repeat the applicable image checks. |
 | T14 | Docker socket exposure | Confirm which container can reach the socket proxy and what it queried. | Remove or restrict socket access, rotate secrets visible through inspection, review container inventory and use a read-only proxy only. |
 | T15 | WAF bypass | Capture the request, the matched rule and the application response. | Add a narrow WAF regression test or exclusion fix, patch the application control, review CRS tuning and rescan. |
-| T16 | Metrics or log leakage | Identify the exposed endpoint and whether secrets or records were present. | Restore loopback-only binding, rotate exposed secrets, purge data, fix redaction and review retention/access. |
+| T16 | Metrics or log leakage | Identify the exposed endpoint and whether secrets or records were present. | Restore production port isolation, rotate exposed secrets, preserve restricted evidence, fix redaction and review retention/access. |
 | T17 | Log injection | Preserve the raw log and identify the injected field. | Sanitize rendering and queries, add field allowlisting/encoding, fix the input path and verify Loki output. |
 | T18 | Monitoring compromise | Isolate Grafana, Prometheus, Alertmanager, Loki, Alloy and cAdvisor; preserve their logs. | Rotate the Grafana admin password, Telegram bot token and any app secrets visible to the monitoring tier, rebuild containers and review dashboards/datasources. |
 | T19 | TLS misconfiguration | Check the certificate chain, hostname, expiry, redirect and cipher policy. | Replace the certificate, enforce redirect/HSTS, verify with an external TLS check and rotate credentials if interception is plausible. |
-| T20 | Secrets exposed at runtime | Check compose defaults, container environment, `docker inspect` access and the socket proxy. | Rotate the JWT key and admin passwords, remove defaults, add a secret manager and restrict inspection to trusted operators. |
+| T20 | Secrets exposed at runtime | Review Vault audit events, AppRole access, the rendered file, host secret mounts and Docker inspection permissions. | Revoke affected credentials, rotate secrets through their existing provider, restart consumers and verify readiness. Restrict inspection to trusted operators. |
 | T21 | AI gateway virtual key leaked or spend spike | Identify the key alias, owner, model, spend, source IP and request IDs. Preserve spend rows and sanitized gateway logs before changing anything. | Block the key with `scripts/agents/revoke-key.sh` (add `--delete` to remove it), lower the budget, rotate provider or master keys if exposure is possible, review guardrail events, notify the owner and add a rule or test. Treat a stolen provider key as SEV2. For a Claude/Codex subscription token, sign out at the provider, remove the credential bind mount with `scripts/agents/remove-credentials.sh --tool <tool> --force`, and review the per-tool egress proxy logs. |
 | T22 | AI agent malicious action, guardrail bypass or sandbox escape attempt | Stop the sandbox with `docker compose --env-file .env.agents -f compose.agents.yaml stop opencode` (or `claude`/`codex`); do not delete it yet. Export the workspace with `scripts/agents/export-patch.sh` if it still exists. Preserve gateway, egress proxy and sandbox logs, check mounts, capabilities, networks and blocked guardrail events, and escalate to T12 immediately if host escape is credible. | Remove and recreate the sandbox from a clean image, rotate any exposed key with `scripts/agents/revoke-key.sh`, confirm the boundaries with `scripts/agents/verify-sandbox.sh` or `scripts/agents/verify-cli-sandbox.sh --tool claude` / `--tool codex`, add a regression test, and update the guardrail, allowlist or protected-path policy. |
 

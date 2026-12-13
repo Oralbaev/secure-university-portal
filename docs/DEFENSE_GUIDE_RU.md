@@ -1,103 +1,25 @@
-# Памятка для защиты проекта
+# UNINET defense walkthrough
 
-Эта памятка описывает, что действительно есть в текущем проекте и как показать его локально. Используйте только вымышленные учётные записи и локальную базу данных.
+Use [release evidence](RUNTIME_SECURITY_EVIDENCE.md) as the starting point. Keep terminal output, screenshots and browser tabs free of personal records, tokens and administrator secrets. The demonstration uses synthetic data.
 
-## 1. Коротко о проекте
+## Five to seven minutes
 
-Это веб-портал университета. В нём есть React-интерфейс, API на Node.js/Express и база MongoDB. Пользователь входит по логину и паролю; API выдаёт JWT-токен, а защищённые запросы передают его в заголовке `Authorization: Bearer ...`.
+1. **Architecture.** Trace the [private connection](NETWORK_ARCHITECTURE.md) from the operator's IAP tunnel to the WAF, web proxy, API and authenticated MongoDB. Point out the read-only handoff from Vault Agent and the [component owners](APPLICATION_REGISTRY.md).
+2. **Identity and records.** Use the [local identity demo](IDENTITY_DEMO.md) to explain scrypt, token expiry and revocation. Show [student and teacher record scope](ACADEMIC_RECORDS_DEMO.md) with synthetic accounts. Explain why the API checks role and record ownership even when the UI hides an action.
+3. **Delivery.** Follow the [pipeline](../developer-hub/pipeline.md#software-delivery) from review and automated checks to the scanned archives, GHCR references and release manifest. Show the successful manual GCP run and identify the separate Pages deployment. Distinguish the approval requirement from evidence of a particular review.
+4. **Runtime.** Show the recorded operator results for UNINET, Grafana, Prometheus, Alertmanager and Telegram. Explain the difference between isolated DAST and the two anonymous HTTPS checks after deployment. Use the [operator instructions](../developer-hub/infrastructure.md#windows-demonstration-access) for authorized access. Mention the Windows Schannel limitation.
+5. **Incident handling.** Trace the open SEV1 metric to Prometheus, Alertmanager and Telegram. Use the [incident plan](INCIDENT_RESPONSE.md) to explain ownership, evidence preservation and recovery. Avoid creating a new production incident during the presentation.
+6. **AI and remaining risks.** Show the [local AI diagram](NETWORK_ARCHITECTURE.md#local-ai-agents), distinguish OpenCode gateway protection from native CLI proxies and explain T21/T22. Close with the [residual priorities](ARCHITECTURE_AND_THREAT_MODEL.md#residual-risk-priorities) and the [implemented controls](SECURITY_POLICIES.md).
 
-Для текущего checkpoint реально можно показать вход, профиль/панель, смену пароля, роли, ограничения доступа к административным API, а также API курсов и оценок с проверкой владельца записи. Transcript загружает оценки студента из `/api/grades/me`. Оценки в seed-данных демонстрационные; остальные академические разделы пока заглушки.
+## Local fallback on Windows
 
-## 2. Что сделали и как это объяснить
+Follow the [Developer Guide](DEVELOPER_GUIDE.md#2-local-setup) to start MongoDB, the API and Vite. Use an isolated development database, the default `student001` seed and a unique development password. Check the database URL and Vite origin if login fails. See [troubleshooting](../developer-hub/troubleshooting.md).
 
-### Приложение и вход
-
-- Сервер хранит пользователей в MongoDB и предоставляет API.
-- Пароли хранятся как salted scrypt-хеши, а не как обычный текст.
-- При входе сервер проверяет пароль и выдаёт JWT. Для защищённых запросов сайт отправляет JWT серверу.
-- Предусмотрены роли Student, Teacher и Admin; также в перечислении проекта есть Staff и User.
-- Администратор может управлять учётными записями через защищённые API. Смена пароля и выход повышают версию токена, из-за чего старый токен перестаёт работать.
-- Студент не может вызвать административный список пользователей: API должен ответить `403 Forbidden`. Запрос без токена получает `401 Unauthorized`.
-
-### Интерфейс
-
-- Страница входа.
-- После входа открывается панель с разделами расписания, transcript, заявок, посещаемости, inbox и файлов.
-- Есть профиль и форма смены пароля.
-- Некоторые разделы пока являются заглушками; transcript загружает оценки студента из API.
-
-### DevSecOps и безопасность
-
-- В репозитории есть инструкция разработчика, архитектура с потоками данных и границами доверия, threat model и checklist требований.
-- GitHub Actions запускает backend-тесты, frontend lint/build, npm audit для обоих приложений, Semgrep и Gitleaks.
-- В `main` настроены Pull Request, approval и обязательные проверки (по последней сохранённой проверке репозитория).
-- Локальная и удалённая проверка обнаруживали проблемы зависимостей и SAST; исправления добавлены. Текущий статус проверок и review нужно показывать непосредственно на странице PR, так как он может измениться.
-
-## 3. Как запустить проект в Windows
-
-Нужны Git, Node.js 22.12+ версии 22.x, npm и работающая локальная MongoDB. Для защиты не используйте настоящую базу университета.
-
-### Шаг 1. Запустить MongoDB
-
-Запустите установленную локальную MongoDB как службу Windows или штатной командой вашей установки. Backend ожидает MongoDB по адресу `mongodb://127.0.0.1:27017/uninet`. Если MongoDB ещё не установлена, сначала установите MongoDB Community Edition и запустите её как Windows service; команды запуска зависят от способа установки.
-
-### Шаг 2. Подготовить backend
-
-Откройте PowerShell в папке проекта и выполните:
-
-```powershell
-cd B:\KBTU\7_Sem\SSSD\secure-university-portal\back
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-npm ci
-# Задайте SEED_STUDENT_PASSWORD в локальном .env перед запуском seed.
-npm run seed:student
-npm run seed:admin
-npm run dev
-```
-
-Скрипт `seed:student` создаёт `student001`. Для локальной демонстрации задайте `SEED_STUDENT_PASSWORD` длиной от 10 до 128 символов. Скрипт администратора один раз покажет временный пароль. Сохраните его локально и не включайте в скриншоты, чат, коммиты или презентацию. Если учётные записи уже существуют в выбранной базе, повторное создание завершится отказом — это ожидаемо.
-
-`.env.example` содержит только настройки разработки. `SECRET_KEY=change-me` нельзя применять в production. Не публикуйте `.env` и не подключайте к демо настоящие данные.
-
-### Шаг 3. Запустить frontend
-
-Откройте **второе** окно PowerShell:
-
-```powershell
-cd B:\KBTU\7_Sem\SSSD\secure-university-portal\front
-npm ci
-npm run dev
-```
-
-Откройте адрес, который напечатает Vite; обычно это `http://localhost:5173`. API в dev-режиме привязан только к `127.0.0.1:5001` и недоступен с других компьютеров по сети.
-
-### Если не запускается
-
-- `MongoDB connection failed`: проверьте, запущена ли MongoDB и совпадает ли `MONGO_DB_URL` в `back/.env`.
-- `EADDRINUSE`: порт 5001 или 5173 уже занят; остановите старый процесс проекта или освободите порт.
-- CORS ошибка в браузере: проверьте `CORS_ORIGIN` в `back/.env` (локально — `http://localhost:5173`) и перезапустите backend.
-- Вход не работает: проверьте, что seed-команды запускались для той же базы из `MONGO_DB_URL`, к которой подключён API.
-
-## 4. Сценарий показа учителю (5–7 минут)
-
-1. **Покажите структуру:** `back/`, `front/`, `docs/`, GitHub Actions workflows.
-2. **Покажите архитектуру:** откройте [ARCHITECTURE_AND_THREAT_MODEL.md](ARCHITECTURE_AND_THREAT_MODEL.md) и объясните путь `Browser → Express API → MongoDB`; токен используется для защищённых API-запросов.
-3. **Покажите приложение:** откройте `http://localhost:5173`, войдите как `student001` с локальным demo-паролем, покажите панель, разделы и профиль. Не показывайте временный пароль администратора на записи экрана.
-4. **Покажите отрицательную проверку авторизации:** в новом PowerShell окне выполните запрос без токена и запрос с токеном студента (пример ниже). Ожидается `401`, затем `403` для административного endpoint.
-5. **Покажите автоматизацию:** откройте PR проекта на GitHub, вкладку Checks и покажите результаты шести обязательных проверок. На вкладке Conversation/Files покажите изменения и review. Состояние PR смотрите в момент защиты.
-6. **Назовите ограничения:** attendance, requests, inbox и student-files API пока отсутствуют; teacher grade submission не реализован; deployment не настроен; threat model и локальный запуск требуют подтверждения командой. Это честно отделяет готовое от будущей работы.
-
-## 5. Команды для демонстрации 401 и 403
-
-Запрос без токена. Код должен завершиться ошибкой авторизации; если PowerShell прерывает выполнение из-за HTTP-ошибки, это ожидаемый ответ API:
+The first request should return 401. The second logs in as the synthetic student and checks that the admin endpoint returns 403. Run these in a private PowerShell session. Keep credentials and the token off screen.
 
 ```powershell
 curl.exe -i http://localhost:5001/api/users/me
-```
 
-Вход студентом и попытка открыть административный endpoint:
-
-```powershell
 $api = 'http://localhost:5001/api'
 $studentPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Development student password' -AsSecureString)).Password
 $login = Invoke-RestMethod -Method Post -Uri "$api/users/login" `
@@ -112,20 +34,4 @@ try {
 }
 ```
 
-Ожидается `403`. Не выводите `$token` и не сохраняйте его в скриншот. При желании дополнительно покажите тесты командой `npm test` из `back/`, а проверки frontend — `npm run lint` и `npm run build` из `front/`.
-
-## 6. Что не следует утверждать на защите
-
-- Не утверждайте, что проект развёрнут в интернете: deployment пока не настроен.
-- Не утверждайте, что оценки настоящие: seed-оценки демонстрационные. Сервер действительно проверяет право студента видеть конкретную оценку через ownership checks.
-- Не утверждайте, что Teacher может выставлять оценки: ему доступен только read-only `/api/grades/teacher` для назначенных курсов.
-- Не утверждайте, что все страницы полностью работают: часть разделов — заглушки.
-- Не называйте локальные временные пароли production-секретами и не показывайте их публично.
-
-## 7. Куда смотреть за подтверждениями
-
-- [Чеклист checkpoint 1](MIDTERM_CHECKLIST.md) — требования и оставшаяся работа.
-- [Архитектура и анализ угроз](ARCHITECTURE_AND_THREAT_MODEL.md) — схема, угрозы, меры и пробелы.
-- [Инструкция разработчика](DEVELOPER_GUIDE.md) — локальная настройка и правила PR.
-- [Демонстрация Identity API](IDENTITY_DEMO.md) — записанные результаты 16 локальных проверок.
-- [Примеры PR и проверок](DEVELOPMENT_EXAMPLES.md) — история разработки и подтверждения CI/review.
+These are expected local responses. The current release record only claims the checks listed there.

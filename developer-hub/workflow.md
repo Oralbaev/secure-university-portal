@@ -10,6 +10,7 @@ git switch -c feature/grade-validation
 
 Make the change and run the relevant [local checks](./pipeline.md#run-checks-locally). Commit the related files, push the feature branch and open a PR targeting `main`. Describe the behavior, test evidence and any security implications. Request review from a teammate familiar with the affected code.
 
+- Disclose AI assistance in the PR template. For [protected paths](./pipeline.md#protected-ai-sandbox-and-delivery-changes), verify the `security-reviewed` label and latest-commit human approval.
 - Verify API input validation, authentication, authorized roles, and record ownership for changes touching protected data.
 - Check that fixtures, logs, and screenshots contain synthetic values and no secrets.
 - Review the required checks on the current PR head. Fix failures, push the update, and request fresh approval when required.

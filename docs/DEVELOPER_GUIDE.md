@@ -1,11 +1,11 @@
-# Developer Guide (checkpoint draft)
+# UNINET Developer Guide
 
-This guide describes the current local development setup and the review process the team will use for the secure university portal. Keep this document aligned with the scripts and checks that exist in the repository.
+Use the [network diagrams](NETWORK_ARCHITECTURE.md) and [application registry](APPLICATION_REGISTRY.md) to identify affected services and owners. Review the [security policies](SECURITY_POLICIES.md) and [risk register](ARCHITECTURE_AND_THREAT_MODEL.md#5-risk-register) before changing a trust boundary. The [runtime evidence](RUNTIME_SECURITY_EVIDENCE.md) records the deployed baseline.
 
 ## 1. Tooling
 
 - Git and GitHub for version control and pull requests.
-- Node.js 22.12 or later in the 22.x line. The frontend uses Vite 7, whose supported minimums are Node.js 20.19+ or 22.12+.
+- Node.js 22.13 or later in the 22.x line for the shared development environment.
 - npm, using the committed `package-lock.json` files and `npm ci`.
 - MongoDB reachable from the backend. The example configuration uses a local MongoDB database at `mongodb://127.0.0.1:27017/uninet`.
 - An editor with TypeScript/JavaScript support. Do not put credentials or production data in editor settings, prompts, or checked-in files.
@@ -53,11 +53,16 @@ The frontend scripts are:
 
 Run them from `front/` before opening a pull request. The backend uses Node's built-in test runner; run `npm run lint` and `npm test` from `back/`. Tests cover password hashing, verification, generated temporary passwords, the password length policy, Admin route authorization, grade-scale calculations, student/teacher/admin grade-access rules, the shared record-access policy, rate limiting, security headers, and upload type checks. `test/api.integration.test.js` runs the HTTP API against MongoDB when `TEST_MONGO_URL` points at a disposable server; CI provides one through a MongoDB service container.
 
+### AI-assisted development
+
+Use the [local agent guide](../developer-hub/ai-agents.md) for Linux or WSL2. OpenCode uses LiteLLM and DeepSeek. Claude Code and Codex use separate subscription sandboxes and allowlisted proxies. Review exported patches and disclose AI assistance in the PR. Keep production data and credentials out of agent workspaces.
+
 ## 3. Secrets and local data
 
 - Never commit `.env`, passwords, JWT signing keys, cloud credentials, database credentials, or real student records.
 - Keep secrets in ignored local `.env` files or an approved secret manager. `.env.example` may contain variable names and safe local-only values, never working credentials.
 - The sample `SECRET_KEY=change-me` is for local development only. Production configuration requires a signing secret of at least 32 bytes. Generate a unique value; do not reuse the sample.
+- In GCP, Vault Agent renders backend secrets and the API reads the file at startup. WAF TLS material, the initial Grafana password and Alertmanager credentials use separate mounted files. See [Secrets Management](../developer-hub/secrets-management.md).
 - Use synthetic student data in development and demonstrations.
 - If a secret is committed, treat it as exposed: revoke or rotate it, then remove it from repository history according to the team's incident process. Deleting the visible line alone is not enough.
 
@@ -69,6 +74,7 @@ Run them from `front/` before opening a pull request. The backend uses Node's bu
 4. Resolve review comments and make sure the final commit includes the fixes. Keep generated lockfile changes only when dependencies change.
 5. Merge only after required automated checks pass and an authorized teammate approves.
 6. Configure GitHub branch protection for `main` to require pull requests, at least one approval, and passing CI checks. This setting must be enabled in repository settings; a workflow file alone does not enforce it.
+7. For [protected changes](../scripts/security/agent-policy.cjs), obtain human approval on the latest commit and the `security-reviewed` label. Check **Agent change policy** on the PR.
 
 ## 5. Review checklist
 
@@ -85,7 +91,9 @@ Reviewers should check:
 
 ## 6. Current automation status
 
-GitHub Actions runs backend lint and tests, frontend lint and build, dependency audits, Semgrep, Gitleaks and the Developer Hub build on PRs to `main` and pushes to `main`. Dependabot handles dependency updates. Keep the existing branch protection and review requirements. See [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) for historical results and the current PR for its checks.
+Follow the [software delivery diagram](../developer-hub/pipeline.md#software-delivery) to distinguish PR checks, the same-commit GHCR gate and deployment. Quality, security, Hub build and container delivery cover PRs to main and main pushes. The AI gateway and Production contract workflows have their own triggers.
+
+On a protected main push with publication enabled, validated images go to GHCR and `container-release` records the immutable references. GCP deployment verifies the current main release, uses the `gcp-production` environment and authenticates through OIDC/WIF for IAP SSH. Require independent approval for both automatic and manual runs. Follow the [operator runbook](../developer-hub/infrastructure.md#deploy-verify-and-roll-back) for readiness, smoke checks and recovery.
 
 ## 7. Static analysis with SonarJS
 
@@ -118,12 +126,9 @@ The backend ESLint rule `no-restricted-properties` requires modules to use `back
 
 Start with the [Developer Hub quick start](../developer-hub/quick-start.md). Run `npm ci` and `npm run docs:dev` in `developer-hub/`, or use `npm run docs:build` and `npm run docs:preview` for a production preview.
 
-1. In GitHub, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**.
-2. In **Settings → Environments → github-pages**, allow deployments from the protected `main` branch. Configure required environment reviewers if suitable for the repository.
-3. After the workflow reaches `main` through an authorized reviewed PR, check **Actions → Developer Hub → Deploy Developer Hub**. Open the URL reported by the `github-pages` deployment, verify navigation and interactions, then add that URL to the README.
-4. After a genuine successful PR run, require **Developer Hub build** and **npm audit (developer-hub)** in the existing `main` ruleset or branch protection. The Pages deployment job runs only on main pushes and is not a PR check.
+The [Hub workflow](../.github/workflows/developer-hub.yml) builds PRs with read-only repository access. On a main push it uploads the Pages artifact and deploys through `github-pages`. The [published site](https://oralbaev.github.io/secure-university-portal/) uses the repository base path. [Run 49120491631](https://github.com/Oralbaev/secure-university-portal/actions/runs/49120491631) completed both jobs.
 
-Hosted deployment is pending. Pull requests build the Hub with read-only repository permissions.
+Keep Pages configured for GitHub Actions. The Hub build participates in the release gate. The Pages deployment is independent of GCP and has its own environment.
 
 ## 10. Ownership
 
