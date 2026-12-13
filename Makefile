@@ -37,7 +37,10 @@ help:
 	  'make agent-key             Mint the gateway virtual key (free)' \
 	  'make agent-prompts         List the local demonstration prompt pack' \
 	  'make agent-export          Export workspace changes as a patch' \
-	  'make agent-verify          Run the 58-check sandbox contract' \
+	  'make agent-verify          Run the sandbox contract' \
+	  'make agent-demo            Start the local synthetic mock demo' \
+	  'make agent-gemini          Start the opt-in Gemini demo' \
+	  'make agent-stop            Revoke the demo key and stop the stack' \
 	  'make agent-test            Run backend tests and frontend checks offline' \
 	  'make agent-smoke           Run the OpenCode mock end-to-end test (free)' \
 	  'make gateway-up            Start the LiteLLM gateway and database' \
@@ -150,6 +153,11 @@ gateway-down:
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }
 	@docker compose --env-file "$(ENV_FILE)" -f compose.agents.yaml down
 
+.PHONY: agent-demo agent-gemini agent-stop
+agent-demo agent-gemini agent-stop:
+	@bash $(AGENTS)/demo.sh $(@:agent-%=%)
+
 gateway-logs:
-	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }
-	@docker compose --env-file "$(ENV_FILE)" -f compose.agents.yaml logs -f litellm
+	@if [ -f "$(HOME)/.config/uninet/defense/active" ]; then exec bash $(AGENTS)/demo.sh logs; fi; \
+	  test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }; \
+	  exec docker compose --env-file "$(ENV_FILE)" -f compose.agents.yaml logs -f litellm

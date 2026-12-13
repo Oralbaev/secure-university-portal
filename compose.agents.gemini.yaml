@@ -1,0 +1,10 @@
+services:
+  litellm:
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?set GEMINI_API_KEY in the WSL defense config}
+      DEEPSEEK_API_KEY: !reset null
+    volumes:
+      - ${UNINET_AGENT_STATE}/gateway.yaml:/app/config.yaml:ro
+  opencode:
+    volumes:
+      - ${UNINET_AGENT_STATE}/opencode.json:/etc/opencode/opencode.json:ro
