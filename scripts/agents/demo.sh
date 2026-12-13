@@ -8,7 +8,9 @@ action=$1
 active="$root/active"
 if [ "$action" = logs ]; then
   mode=$(cat "$active")
-  case "$mode" in demo|gemini) ;; *) exit 1 ;; esac
+  if [ "$mode" != demo ] && [ "$mode" != gemini ]; then
+    exit 1
+  fi
   echo "Following $mode guardrail findings and failures. Allowed requests may be silent." >&2
   docker logs --tail 100 -f "uninet-agents-defense-$mode-litellm-1" 2>&1 |
     grep --line-buffered -oE 'guardrail_(finding|injection_logged|error)|guardrail failed closed|"(action|category|rule_id)"[ :\\"]+[a-zA-Z0-9_.-]+'
