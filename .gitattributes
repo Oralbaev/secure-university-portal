@@ -5,3 +5,6 @@ scripts/gcp/*.sh text eol=lf
 docker/observability/alertmanager/start-production.sh text eol=lf
 docker/waf/log-entrypoint.sh text eol=lf
 docker/waf/log-filter.awk text eol=lf
+/Makefile text eol=lf
+scripts/agents/*.sh text eol=lf
+docker/agents/*.sh text eol=lf

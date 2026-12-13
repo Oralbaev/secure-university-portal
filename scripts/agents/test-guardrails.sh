@@ -8,7 +8,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
 port="${AGENT_TEST_PORT:-4400}"
-project="uninet-agents-ci"
+project="uninet-agents-ci-$(openssl rand -hex 6)"
+unset DEEPSEEK_API_KEY GEMINI_API_KEY LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD LITELLM_PORT UNINET_GUARDRAIL_FORCE_ERROR
 base="http://127.0.0.1:$port"
 # Build synthetic keys from parts so committed test code never contains a
 # contiguous credential-shaped string.
@@ -37,16 +38,17 @@ compose=(
 cleanup() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    echo "--- gateway logs on failure ---" >&2
-    "${compose[@]}" logs --no-color litellm litellm-db mock-openai >&2 || true
+    echo "Guardrail test failed. Raw gateway logs withheld." >&2
   fi
   if [ "${KEEP_AGENT_TEST_STACK:-0}" != "1" ]; then
-    "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+    "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || rc=1
   fi
   rm -rf "$work"
   exit "$rc"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 wait_gateway() {
   local attempt

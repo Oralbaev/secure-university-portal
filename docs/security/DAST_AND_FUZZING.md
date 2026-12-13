@@ -154,6 +154,10 @@ Current result: **47 scenarios, 47 pass, 0 server errors, 0 transport
 failures**. Status distribution:
 `200×7, 204×1, 400×17, 401×6, 403×11, 404×2, 405×1, 413×1, 415×1`.
 
+## Separate deployed evidence
+
+The profiles and acceptance summary on this page cover isolated testing. The deployed HTTPS smoke result cannot establish passive DAST coverage. The [offline reviewer](../RUNTIME_SECURITY_EVIDENCE.md#offline-evidence-review) accepts only anonymized aggregate counts and release identifiers. Its tests use invented inputs. No deployed ZAP result is recorded. The [separate authorization proposal](../../developer-hub/infrastructure.md#separate-passive-dast-proposal) remains pending.
+
 ## Acceptance summary
 
 - ZAP baseline and authenticated scans: no un-triaged High/Medium alerts.

@@ -161,7 +161,9 @@ describe('incident API (integration)', { skip: !MONGO_URL }, () => {
     assert.equal(missing.status, 404)
   })
 
-  it('enforces the lifecycle and records transitions', async () => {
+  it('enforces the lifecycle and records transitions', async (t) => {
+    const logger = require('../helpers/observability/logger')
+    const info = t.mock.method(logger, 'info')
     const created = await createIncident(tokens.admin)
     const id = created.data.incident.id
 
@@ -186,6 +188,17 @@ describe('incident API (integration)', { skip: !MONGO_URL }, () => {
     })
     assert.equal(fetched.data.incident.timeline.length, 5)
     assert.ok(fetched.data.incident.resolvedAt)
+    const events = info.mock.calls.map(({ arguments: [entry] }) => entry)
+      .filter((entry) => entry?.incident_id === id)
+    assert.deepEqual(events.map((entry) => entry.status),
+      ['open', 'investigating', 'contained', 'resolved', 'closed'])
+    for (const entry of events) {
+      assert.deepEqual(Object.keys(entry).sort(),
+        ['event', 'incident_id', 'request_id', 'severity', 'status'])
+      assert.equal(entry.event, entry.status === 'open' ? 'incident.create' : 'incident.update')
+      assert.equal(entry.severity, 'sev2')
+      assert.match(entry.request_id, /^[0-9a-f-]{36}$/i)
+    }
   })
 
   it('appends timeline notes and writes audit records', async () => {

@@ -2,6 +2,11 @@
 # not the rule. Add an entry only after confirming the value is not a real
 # credential, and say why.
 
+# Literal unused-local-demo satisfied Compose interpolation only. The mock
+# uses its own provider and the Gemini overlay removes the DeepSeek variable.
+# Replaced with the standard placeholder in the follow-up commit.
+ba0abe764d494f9d39e385af25cea6e6de546fc4:scripts/agents/demo.sh:generic-ai-provider-key:32
+
 # Invented password for throwaway integration-test users (database created
 # and dropped per run). Replaced by a random per-run value in a later commit.
 6bae128aac35006f80286d96b5daeec25cf6cf1e:back/test/api.integration.test.js:generic-api-key:26

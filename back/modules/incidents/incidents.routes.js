@@ -3,6 +3,7 @@ const requireAdmin = require('../../helpers/auth/requireAdmin')
 const { validate } = require('../../helpers/validate')
 const { wrapAsync } = require('../../helpers/middlewares')
 const auditService = require('../audit/audit.service')
+const logger = require('../../helpers/observability/logger')
 const incidentsService = require('./incidents.service')
 const {
   createSchema,
@@ -15,6 +16,16 @@ const {
 const router = express.Router()
 
 const { toPublicIncident } = incidentsService
+
+const logIncident = (req, incident, event) => {
+  logger.info({
+    event,
+    incident_id: String(incident._id),
+    request_id: req.id,
+    severity: incident.severity,
+    status: incident.status
+  })
+}
 
 const paginated = (result) => ({
   incidents: result.docs.map(toPublicIncident),
@@ -46,6 +57,7 @@ router.post(
       }
     })
 
+    logIncident(req, incident, 'incident.create')
     return res
       .status(201)
       .json({ status: 'success', incident: toPublicIncident(incident) })
@@ -102,6 +114,7 @@ router.put(
       }
     })
 
+    logIncident(req, incident, 'incident.update')
     return res.json({
       status: 'success',
       incident: toPublicIncident(incident)

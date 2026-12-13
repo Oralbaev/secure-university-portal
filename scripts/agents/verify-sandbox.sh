@@ -169,6 +169,7 @@ const env = c.Env || []
 const hasEnv = (prefix) => env.some((line) => line.startsWith(prefix))
 ok('HOME is the tmpfs home', hasEnv('HOME=/home/agent'))
 ok('gateway URL is internal', hasEnv('LITELLM_BASE_URL=http://litellm:4000'))
+ok('no Gemini key in the sandbox', !hasEnv('GEMINI_API_KEY='))
 ok('no provider key in the sandbox', !hasEnv('DEEPSEEK_API_KEY='))
 ok('no gateway master key in the sandbox', !hasEnv('LITELLM_MASTER_KEY='))
 ok('no database password in the sandbox', !hasEnv('POSTGRES_PASSWORD='))

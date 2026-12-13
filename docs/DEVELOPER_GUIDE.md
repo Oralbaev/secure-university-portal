@@ -55,7 +55,7 @@ Run them from `front/` before opening a pull request. The backend uses Node's bu
 
 ### AI-assisted development
 
-Use the [local agent guide](../developer-hub/ai-agents.md) for Linux or WSL2. OpenCode uses LiteLLM and DeepSeek. Claude Code and Codex use separate subscription sandboxes and allowlisted proxies. Review exported patches and disclose AI assistance in the PR. Keep production data and credentials out of agent workspaces.
+Use the [local agent guide](../developer-hub/ai-agents.md) for Linux or WSL2. OpenCode uses LiteLLM with the deterministic mock for regression, Gemini for the approved synthetic demo or DeepSeek as an alternative. Claude Code and Codex use separate subscription sandboxes and allowlisted proxies. Review exported patches and disclose AI assistance in the PR. Keep production data and credentials out of agent workspaces.
 
 ## 3. Secrets and local data
 

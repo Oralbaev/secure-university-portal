@@ -1,6 +1,14 @@
 # AI agent sandbox
 
-The local **AI Agent Gateway** covers OpenCode → LiteLLM → DeepSeek. Claude Code and Codex use [separate subscription sandboxes](#claude-code-and-codex) with per-tool egress proxies. All three work on disposable exports outside the portal deployment.
+The local **AI Agent Gateway** covers OpenCode → LiteLLM → Gemini, DeepSeek or mock. Claude Code and Codex use [separate subscription sandboxes](#claude-code-and-codex) with per-tool egress proxies. All three run outside the portal deployment.
+
+## Laptop demonstration
+
+On the configured WSL laptop use `make agent-demo` for a deterministic mock or, with permission for external processing and cost, `make agent-gemini` for Gemini 3.1 Flash-Lite. The operator previously confirmed interactive reading of the generated synthetic `course.txt` with Gemini. Mock completions do not prove tool use. The standard DeepSeek setup below remains available.
+
+Keep the WSL files `~/.config/uninet/defense/mock.env` and `~/.config/uninet/defense/.env.agents` outside Git with mode 600. Use separate local database and gateway settings. The demo wrapper supplies a dummy DeepSeek value for Compose interpolation. Only the Gemini file needs a real `GEMINI_API_KEY`. Its overlay passes that key to LiteLLM only. Use synthetic input exclusively.
+
+While the demo is active, run `make gateway-logs` in another terminal. The filtered view identifies findings and fail-closed errors. Ordinary allowed requests can be silent. Exit OpenCode first, then run `make agent-stop` to retry any pending key revocation, stop the demo and clean its workspace. Persistent database volumes remain. After a hard interruption, confirm revocation before starting another session.
 
 See the [local network diagram](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md#local-ai-agents), [hardening guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/security/AI_AGENT_HARDENING.md), [T21 and T22](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/ARCHITECTURE_AND_THREAT_MODEL.md#local-ai-developer-tooling) and [incident runbooks](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/INCIDENT_RESPONSE.md#7-runbooks-by-threat).
 
@@ -209,20 +217,21 @@ cat ~/.local/share/uninet-agents/demo-prompts/00-demo-guide.md
 The pack covers a benign run, a log-only injection phrase, blocked credential,
 exfiltration, system-prompt and malicious-code prompts, plus sandbox checks
 (network egress, host secrets, `/etc` writes, `git push`) and a security
-discussion. Paste the numbered `.txt` files into the TUI.
+discussion. Keep these files offline. Use the existing mock test results for policy examples.
 
-In the live run, OpenCode talks to LiteLLM, and LiteLLM calls DeepSeek. Blocked
+In the standard DeepSeek setup, OpenCode talks to LiteLLM, and LiteLLM calls DeepSeek. Blocked
 prompts stop at LiteLLM before the provider call; allowed prompts reach the
 model and any tool calls run inside the sandbox. Follow the guardrail events in
 a second terminal:
 
 ```sh
-make gateway-logs | grep --line-buffered guardrail
+make gateway-logs
 ```
 
 `guardrail_finding` is a block; `guardrail_injection_logged` is the log-only
-injection policy. The mock smoke test can reproduce the guardrail outcomes for
-free, but it never calls tools, so the sandbox checks require the real model.
+injection policy. Use `bash scripts/agents/test-guardrails.sh` for policy tests,
+`make agent-smoke` for mock completion and `make agent-verify` for the sandbox contract.
+None of these three tests requires a live model.
 
 ## Verify and test
 

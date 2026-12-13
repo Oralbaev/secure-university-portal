@@ -172,6 +172,14 @@ prepare_workspace() {
   echo "run.sh: creating a clean workspace at $WORKSPACE" >&2
   rm -rf -- "$WORKSPACE"
   mkdir -p "$WORKSPACE"
+  if [ "${UNINET_SYNTHETIC_DEMO:-0}" = 1 ]; then
+    printf 'Demo course code: UNI-%s\n' "$(openssl rand -hex 4)" >"$WORKSPACE/course.txt"
+  else
+    prepare_project_files
+  fi
+}
+
+prepare_project_files() {
   git -C "$REPO_ROOT" archive --format=tar HEAD | tar -xf - -C "$WORKSPACE"
 
   if [ -f "$REPO_ROOT/AGENTS.md" ]; then
@@ -197,6 +205,9 @@ checkout.
   Do not try to push: there is no remote and `git push` is denied.
 EOF
 
+}
+
+initialize_workspace() {
   git -C "$WORKSPACE" init -q -b main
   git -C "$WORKSPACE" add -A
   git -C "$WORKSPACE" \
@@ -243,6 +254,7 @@ prepare_deps() {
 
 if [ "$SKIP_PREP" = 0 ]; then
   prepare_workspace
+  initialize_workspace
 fi
 [ -f "$STATE_DIR/workspace.json" ] || die "workspace state missing; rerun without --no-prep"
 
@@ -269,7 +281,7 @@ fi
 # --- container command ------------------------------------------------------
 TTY_ARGS=(-T)
 if [ "$SHELL_MODE" = 0 ] && [ ${#PASSTHROUGH[@]} -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then
-  TTY_ARGS=(-it)
+  TTY_ARGS=()
 fi
 
 if [ "$SHELL_MODE" = 1 ]; then
@@ -277,6 +289,7 @@ if [ "$SHELL_MODE" = 1 ]; then
 elif [ ${#PASSTHROUGH[@]} -gt 0 ]; then
   CONTAINER_CMD=("${PASSTHROUGH[@]}")
 elif [ -n "$PROMPT" ]; then
+  TTY_ARGS=(-T --interactive=false)
   CONTAINER_CMD=(opencode run --standalone --auto --model "litellm/$MODEL" "$PROMPT")
 elif [ -t 0 ]; then
   CONTAINER_CMD=(opencode --standalone)
@@ -284,7 +297,7 @@ else
   die "non-interactive use: pass --prompt TEXT or a command after --"
 fi
 
-echo "run.sh: launching ${CONTAINER_CMD[*]}" >&2
+echo "run.sh: launching the sandbox" >&2
 set +e
 compose run --rm "${TTY_ARGS[@]}" \
   -e "LITELLM_API_KEY=$KEY_VALUE" \

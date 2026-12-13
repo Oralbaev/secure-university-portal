@@ -18,13 +18,18 @@ PR to main or push to main
 Protected main push + GHCR publication enabled
   → verify mandatory jobs for the same SHA and delivery results
   → publish scanned archives to GHCR → container-release / release.json
-  → automatic trigger or manual dispatch with delivery run ID
+  → GCP_DEPLOY_ENABLED → workflow_run or workflow_dispatch with delivery run ID
   → verify protected main and release → gcp-production approval rules
   → validate manifest → OIDC / WIF → recheck release → SSH through IAP
   → VM pulls digests → readiness and image checks → HTTPS smoke → evidence
+
+Separate offline review (no workflow trigger)
+  deployment evidence + approved aggregate (pending) → consistency check → human review
 ```
 
 This [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) identifies the successful manual deployment and the skipped automatic run. The [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) show the VM boundary and model-provider paths.
+
+See [automatic deployment confirmation](./infrastructure.md#confirm-automatic-deployment) for the required event and approval evidence.
 
 ## Quality, security and documentation jobs
 
