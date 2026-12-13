@@ -1,18 +1,18 @@
 # Midterm checkpoint 1 requirements
 
-This checklist tracks the requirements from `Final_project.pdf` against the repository. It is a working plan, not a claim that an item has been accepted by the instructor.
+This is the historical midterm record. For the final release, see the [runtime evidence](RUNTIME_SECURITY_EVIDENCE.md) and [current risk register](ARCHITECTURE_AND_THREAT_MODEL.md#5-risk-register).
 
 ## Requirement status
 
-| # | Midterm requirement | Current evidence | Status | Next work |
+| # | Midterm requirement | Checkpoint evidence | Checkpoint status | Follow-up at that time |
 |---|---|---|---|---|
 | 1 | Project concept and team roles | Project concept and role leads are recorded in [Architecture and Threat Model](ARCHITECTURE_AND_THREAT_MODEL.md). | Documented; roster names pending | Add team member names if required by the instructor. |
-| 2 | Project architecture and threat model | Architecture, data flows, assets, trust boundaries, and STRIDE-style threats are documented. Grades/course protection is explicitly marked as future work because there is no corresponding API. | Drafted; team review needed | Student 3 and backend lead review accuracy and add project-specific decisions. |
+| 2 | Project architecture and threat model | Architecture, data flows, assets, trust boundaries, and STRIDE-style threats are documented. Grade and course authorization are covered by the [academic API demonstration](ACADEMIC_RECORDS_DEMO.md). | Drafted; team review needed | Student 3 and backend lead review accuracy and add project-specific decisions. |
 | 3 | Developer local environment | Setup instructions, environment variables, synthetic seed accounts, and secret-handling rules are in [Developer Guide](DEVELOPER_GUIDE.md). On this workstation Node.js 22.13/npm 10.9 and both dependency trees are present. The local `uninet` MongoDB answered a ping; backend login/authorization checks passed; Vite served the UI. Development API now binds to loopback only. | Verified on this workstation; teammate setup still needs confirmation | Repeat the setup on a teammate machine and confirm MongoDB is restricted to localhost. |
 | 4 | Basic developer-guide plan | Tooling, branch/PR conventions, review steps, and a security checklist are in [Developer Guide](DEVELOPER_GUIDE.md). GitHub Actions and `main` branch protection were verified. Feature branches use PR checks; push checks run on `main`. | Implemented; six required checks passed on `469746e`; live PR link contains the latest result | Keep required check names aligned with workflow job names. |
 | 5 | Two passing development paths | [Development and Review Examples](DEVELOPMENT_EXAMPLES.md) documents PR #1, PR #2, and PR #3. PR #2 has an approval. PR #3 has review and six-check evidence; on 2026-10-22, `eskendir2006` approved head `469746e`. Branch protection dismisses stale approvals, so the live PR is the authority for the final head. | Two reviewed examples are documented; confirm the live PR head before presentation | Show both approvals and passing checks from the PR pages. |
-| 6 | Fully working identity management deployed for the project | Backend implements username/password login, JWT authentication, Student/Teacher/Admin roles, admin user management, password change, and token-version revocation. [Identity Management Demonstration](IDENTITY_DEMO.md) records 16 API checks against an ephemeral MongoDB 8.2.6 instance plus a current local MongoDB-backed login/authorization run. The team chose to keep the demo local for now. | Local API and UI startup verified; production deployment not configured | Capture a redacted teacher-facing demo and review the local flow with the team. Teacher grade reading is implemented; teacher grade submission and other academic endpoints are not. |
-| 7 | Cryptography used in the project | Passwords use salted scrypt hashes and timing-safe comparison; JWTs are signed with the configured secret. Unit tests and API scenarios cover password hashing/login, password change, and token revocation. | Implementation and both temporary/local database flows verified | Keep production keys unique and outside source control if a production deployment is added. |
+| 6 | Fully working identity management deployed for the project | Backend implements username/password login, JWT authentication, Student/Teacher/Admin roles, admin user management, password change, and token-version revocation. [Identity Management Demonstration](IDENTITY_DEMO.md) records 16 API checks against an ephemeral MongoDB 8.2.6 instance plus a current local MongoDB-backed login/authorization run. The checkpoint used a local demo. | Local API and UI startup verified | Demonstrate teacher grade reads for assigned courses. Grade entry remains admin-only. |
+| 7 | Cryptography used in the project | Passwords use salted scrypt hashes and timing-safe comparison; JWTs are signed with the configured secret. Unit tests and API scenarios cover password hashing/login, password change, and token revocation. | Implementation and both temporary/local database flows verified | Keep production keys unique and outside source control. |
 
 ## Team responsibilities
 
@@ -40,11 +40,11 @@ Use the [Developer Hub](../developer-hub/quick-start.md) for onboarding and the 
 | Backend | The MIDTERM integration ran 69 backend tests against MongoDB 7.0. See [Backend lint follow-up](#backend-lint-follow-up) for the upload and seed changes. |
 | Frontend | In `front/`, `npm run lint` with SonarJS and `npm run build` passed. Vite reports a chunk above 500 kB. |
 | Dependencies | `npm audit --audit-level=high` reported zero vulnerabilities in `back/`, `front/` and `developer-hub/`. |
-| Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The scan is pending in CI. The local approval review blocked a registry run with telemetry. |
+| Registry SAST | GitHub Actions uses `semgrep scan --config auto --error`. The hosted scan was pending at this checkpoint. The local approval review blocked a registry run with telemetry. |
 | Workflows and secrets | Workflow validation passed locally. `gitleaks git --redact=100 --no-banner .` reported no leaks. |
 | Developer Hub | In `developer-hub/`, `npm run docs:build` passed, including link validation. Browser checks passed for persisted onboarding, the pipeline diagram and secure coding examples. |
 
-Pending hosted evidence includes passing GitHub checks, successful Pages deployment and teammate review. Follow the [GitHub Pages setup](DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
+For subsequent CI and Pages results, see the [release record](RUNTIME_SECURITY_EVIDENCE.md#github-actions).
 
 ## Backend lint follow-up
 

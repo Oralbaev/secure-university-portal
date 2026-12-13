@@ -1,14 +1,8 @@
 # AI agent sandbox
 
-The local AI developer tooling is a LiteLLM gateway plus an isolated OpenCode
-sandbox. It is **not part of the portal stack** and never deploys to GCP. The
-sandbox works on an export of the repository and can run tests, but it cannot
-reach the internet, the host Docker socket, host credentials or the portal
-networks.
+The local **AI Agent Gateway** covers OpenCode → LiteLLM → DeepSeek. Claude Code and Codex use [separate subscription sandboxes](#claude-code-and-codex) with per-tool egress proxies. All three work on disposable exports outside the portal deployment.
 
-- Security architecture: `docs/security/AI_AGENT_HARDENING.md`
-- Threat model: T21/T22 in `docs/ARCHITECTURE_AND_THREAT_MODEL.md`
-- Incident steps: T21/T22 in `docs/INCIDENT_RESPONSE.md`
+See the [local network diagram](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md#local-ai-agents), [hardening guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/security/AI_AGENT_HARDENING.md), [T21 and T22](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/ARCHITECTURE_AND_THREAT_MODEL.md#local-ai-developer-tooling) and [incident runbooks](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/INCIDENT_RESPONSE.md#7-runbooks-by-threat).
 
 ## Prerequisites
 
@@ -264,6 +258,7 @@ its database volume. Override with `AGENT_ENV_FILE`,
 - Compose validation, including the `sandbox` profile;
 - Python guardrail unit tests and the mock gateway integration test;
 - the sandbox contract plus offline backend/frontend checks;
+- the Claude Code and Codex sandbox contract without provider login,
 - the mock OpenCode end-to-end test.
 
 CI never receives a provider key and never calls DeepSeek. This workflow is

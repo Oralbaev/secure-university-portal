@@ -8,6 +8,8 @@ Keep local secrets in ignored environment files and CI secrets in GitHub Actions
 
 Validate request fields at the route boundary, check role and record ownership on the server, and keep sensitive values out of logs and error responses.
 
+See the [security policies and control references](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/SECURITY_POLICIES.md) and [Vault delivery guide](./secrets-management.md) before changing configuration or handling production secrets.
+
 ## Secure coding examples
 
 Select a topic to compare the examples. Backend ESLint enforces use of shared configuration in application modules.

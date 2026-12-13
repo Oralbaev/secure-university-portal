@@ -18,7 +18,7 @@ Operator ── TLS ──► Vault server ── encrypted barrier ──► Ra
                                           Express backend ──► MongoDB
 ```
 
-Vault and Agent use an internal network. The backend reads only the rendered file and has no direct Vault network access in the demo. Neither Vault nor the demo database publishes a host port.
+Vault and Agent use an internal network. The backend reads only the rendered file and has no direct Vault network access in the demo or private GCP stack. Neither Vault nor MongoDB publishes a host port.
 
 | Mechanism | Implementation |
 | --- | --- |
@@ -91,9 +91,10 @@ c up -d vault
   private files with root ownership and mode `0440`. Alertmanager reads the
   bot token from a file and uses the chat ID from its mounted configuration input.
   Grafana consumes its file on first initialization. Rotate the admin password
-  separately on an existing Grafana volume. Run `c up -d --build --wait` and
-  check `c ps`, API readiness and the dashboards on loopback. Use the matching
-  WAF hostname and CA. Bind the edge publicly only after configuring approved TLS.
+  separately on an existing Grafana volume. For a disposable local rehearsal, use `c up -d --build --wait`
+  and check `c ps` and API readiness. The production overlay removes
+  dashboard port bindings. Use the [operator forwards](./infrastructure.md#windows-demonstration-access)
+  for GCP access and verify the WAF hostname and CA.
 - **Recover.** A sealed or unreachable Vault makes readiness and API requests
   fail closed once the Agent removes its signal or the 10-second signal expires.
   Restore Vault TLS and unseal. Check the Agent and renew AppRole credentials
@@ -101,8 +102,7 @@ c up -d vault
   API loads them at startup. Leave persistent volumes in place.
 
 The default `compose.yaml` remains the loopback-only development and DAST
-configuration. The GCP delivery wrapper still requires its approved image-pinned
-Compose contract before remote rollout.
+configuration. The [GCP wrapper](./infrastructure.md#prepare-the-host-contract) adds the delivery overlay and uses validated GHCR digests.
 
 ## Run the isolated demo
 

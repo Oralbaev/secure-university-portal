@@ -1,4 +1,4 @@
-# secure-university-portal
+# UNINET · Secure University Portal
 
 UNINET is a university portal with role-based access and academic record views. Start with the [Developer Hub quick start](developer-hub/quick-start.md).
 
@@ -28,17 +28,18 @@ npm ci
 npm run docs:dev
 ```
 
-Open the local URL printed by VitePress. For a production build, run `npm run docs:build` followed by `npm run docs:preview` in the same directory. GitHub Pages setup is [pending](docs/DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
+Open the local URL printed by VitePress. For a production build, run `npm run docs:build` followed by `npm run docs:preview` in the same directory. The [Developer Hub](https://oralbaev.github.io/secure-university-portal/) publishes through GitHub Pages on main pushes. See the [publication workflow](docs/DEVELOPER_GUIDE.md#9-developer-hub-and-github-pages).
 
-The container stack terminates TLS at an OWASP ModSecurity CRS edge. Plain
-HTTP on port 80 redirects to HTTPS on port 443.
+## Private GCP deployment
 
-## Защита проекта
-
-- [Памятка для защиты и запуска (русский)](docs/DEFENSE_GUIDE_RU.md)
-- [Чеклист checkpoint 1](docs/MIDTERM_CHECKLIST.md)
+The [release evidence](docs/RUNTIME_SECURITY_EVIDENCE.md) records the successful deployment of `c322381`, CI jobs and operator checks. The private VM publishes only WAF HTTPS on loopback. Authorized operators use [IAP and SSH forwarding](developer-hub/infrastructure.md#windows-demonstration-access). Monitoring ports remain unpublished. Vault Agent supplies backend secrets.
 
 ## Project documentation
+
+- [Defense walkthrough](docs/DEFENSE_GUIDE_RU.md) and [historical midterm checklist](docs/MIDTERM_CHECKLIST.md)
+- [Network architecture and delivery diagrams](docs/NETWORK_ARCHITECTURE.md)
+- [Application registry](docs/APPLICATION_REGISTRY.md)
+- [Security policies and standards](docs/SECURITY_POLICIES.md)
 
 - [Architecture and threat model](docs/ARCHITECTURE_AND_THREAT_MODEL.md)
 - [Developer Guide](docs/DEVELOPER_GUIDE.md)
@@ -86,7 +87,7 @@ Never commit `.env.agents` or paste provider keys anywhere else. See
 [the operator guide](developer-hub/ai-agents.md) and
 [the hardening notes](docs/security/AI_AGENT_HARDENING.md).
 
-## Run with Docker (container baseline)
+## Run with Docker (local baseline)
 
 ```bash
 cp .env.example .env          # optional; local defaults are safe for dev
@@ -102,36 +103,17 @@ The WAF generates a self-signed certificate on first start, so the browser
 shows a certificate warning; accept it for local development. `curl -k` works
 too. To use a real certificate, see `docker/waf/README.md`.
 
-Only the edge (`waf`) container publishes public host ports (80 and 443). The
-API and MongoDB are reachable only on internal Docker networks. Grafana,
-Prometheus and Loki are bound to `127.0.0.1` only. Every service runs with a
-read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`,
-resource/pid limits and log rotation. All services run as non-root except
-cAdvisor, which reads host cgroups and the root-owned containerd socket; see
-`docker/observability/README.md` for that documented exception.
-
-The edge runs OWASP CRS at paranoia level 1 with anomaly scoring. Its audit log
-is JSON on stdout and omits request/response headers and bodies, so credentials
-and uploaded content are not logged. Targeted CRS exclusions for JWTs,
-multipart filenames and password JSON fields are documented in
-`docker/waf/README.md`.
+By default, the edge (`waf`) binds loopback ports 80 and 443. HTTP redirects to HTTPS. The API and MongoDB have no host ports. The [WAF guide](docker/waf/README.md) documents the CRS exclusions. The [log filter](docker/waf/log-filter.awk) emits selected metadata and rule IDs.
 
 ## Observability
 
-The stack ships a local monitoring tier:
-
-- Prometheus, cAdvisor and node-exporter for metrics.
-- Grafana with provisioned datasources and dashboards for API latency/errors,
-  containers/host, MongoDB state and auth failures.
-- Loki plus Grafana Alloy for Docker JSON logs. Prometheus keeps 7 days or 1 GB;
-  Loki keeps 7 days with a ~1 GB ingestion budget.
-
-Access is loopback-only:
+Prometheus scrapes API and host/container metrics. Grafana queries Prometheus and Loki. Alertmanager routes incident alerts to Telegram when configured. The following addresses apply to local Compose.
 
 ```text
-Grafana     http://127.0.0.1:3000  (admin / GRAFANA_ADMIN_PASSWORD)
-Prometheus  http://127.0.0.1:9090
-Loki        http://127.0.0.1:3100
+Grafana       http://127.0.0.1:3000
+Prometheus    http://127.0.0.1:9090
+Loki          http://127.0.0.1:3100
+Alertmanager  http://127.0.0.1:9093
 ```
 
 Alloy reads the Docker API through a read-only socket proxy; the proxy boundary,
@@ -147,6 +129,5 @@ image.
 
 - `back/` — Express API and MongoDB models.
 - `front/` — React, TypeScript, and Vite web client.
-
 - `developer-hub/` — VitePress developer site.
 - `.github/workflows/` — CI and Pages configuration.

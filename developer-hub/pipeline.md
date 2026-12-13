@@ -4,46 +4,56 @@ import PipelineDiagram from './.vitepress/components/PipelineDiagram.vue';
 
 # Pipeline & Code Analysis
 
-On pull requests to `main` and pushes to `main`, the verification jobs run independently. Open a job to see its checks and common failure causes. Security scans also run on a schedule and by manual dispatch.
+## Software delivery
+
+```text
+PR to main or push to main
+  ├─ Quality + Security + Developer Hub build
+  │    └─ On main only → github-pages → published Developer Hub
+  ├─ Backend and frontend archives → Trivy + CycloneDX
+  │    └─ Smoke + isolated WAF DAST → delivery reports
+  └─ Separate checks by event and path
+       PR change policy · Production contract · AI agent gateway
+
+Protected main push + GHCR publication enabled
+  → verify mandatory jobs for the same SHA and delivery results
+  → publish scanned archives to GHCR → container-release / release.json
+  → automatic trigger or manual dispatch with delivery run ID
+  → verify protected main and release → gcp-production approval rules
+  → validate manifest → OIDC / WIF → recheck release → SSH through IAP
+  → VM pulls digests → readiness and image checks → HTTPS smoke → evidence
+```
+
+This [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) identifies the successful manual deployment and the skipped automatic run. The [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) show the VM boundary and model-provider paths.
+
+## Quality, security and documentation jobs
+
+Open a job for local commands and common failure causes. Both lint jobs run ESLint with SonarJS. Security scans also support scheduled and manual runs. Pages publication is a separate branch of the diagram. Of the two Hub jobs, only the build gates GHCR publication. See [Security Reports](./security-reports.md) for downloadable results.
 
 <PipelineDiagram />
 
-The backend and frontend lint jobs run the recommended SonarJS rules through ESLint. Run the same lint commands locally. SonarJS uses frontend TypeScript project information where rules need it.
-
-See [Security Reports](./security-reports.md) for the workflow summary and downloadable offline dashboard.
-
 ## Secure container delivery
-
-```text
-PR to main / push to main
-  |-- Quality, Semgrep, npm audit, Gitleaks, and Developer Hub
-  |-- Build once -> Trivy JSON and CycloneDX -> reload archives -> smoke test
-  |-- Isolated WAF stack -> ZAP baseline, authenticated passive scan and HTTP fuzzing
-  |-- Delivery evidence -> summary and 30-day report artifact
-
-Protected main push + explicit GHCR opt-in
-  → Verify all mandatory jobs for the same commit
-  → Load the validated archives → GHCR tags + immutable release.json
-```
 
 | Check | What it checks |
 | --- | --- |
 | Semgrep (SAST) | Checks source code for risky patterns. |
 | npm audit (SCA) | Checks application dependencies from each npm lockfile. A high or critical finding blocks its job. |
 | Trivy | Checks OS and installed packages in both archives, plus the frontend production lockfile from the same build context. Scanner errors and every high or critical finding block delivery. JSON, status evidence and CycloneDX SBOMs are retained, including when vulnerability scanning fails. |
-| ZAP (DAST) | Checks an isolated running application with Student 3's policy. ZAP exit codes 1 and 2, execution errors, missing evidence, and high-risk alerts block delivery. |
-| Security gates | Backend tests and ESLint/SonarJS, frontend lint/build, Semgrep, all three npm audits, Gitleaks, Hub build, both container builds and scans, the scanned-image smoke test, and DAST must succeed. A cancelled, skipped or missing mandatory check blocks release. |
+| ZAP (DAST) | Exercises the isolated WAF stack with baseline and authenticated passive checks plus HTTP fuzzing. Failed phases, missing evidence, high-risk alerts and unapproved medium findings block delivery. |
+| Release gates | [Mandatory main jobs](https://github.com/Oralbaev/secure-university-portal/blob/main/scripts/delivery/required-checks.cjs) include both quality jobs, Secret scan, Agent policy tests, Semgrep, three npm audits, Security reports and Developer Hub build. Container delivery also requires both builds/scans, smoke, DAST and container reports. Missing, cancelled or skipped mandatory jobs block release. |
 | Agent change policy | Runs trusted default-branch code on `pull_request_target`. Changes to CI, CODEOWNERS, secret-scanning rules, the AI gateway, the sandbox or agent/MCP configuration require the `security-reviewed` label and a human approval on the latest commit. |
 
-The [Container delivery workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/container-delivery.yml) checks the current commit on PRs and pushes to main. Existing jobs keep their names. Before publication, the workflow verifies their latest main-push attempt for the exact SHA via the GitHub Actions API. Re-run all jobs for a failed attempt when its successful jobs did not run again.
+The [Container delivery workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/container-delivery.yml) checks the current commit on PRs and pushes to main. Before publication, the workflow verifies their latest main-push attempt for the exact SHA via the GitHub Actions API. Re-run all jobs for a failed attempt when its successful jobs did not run again.
 
 ### Image identity and GHCR
 
 The workflow builds once from tracked component files, with local dotenv files, keys, and generated reports excluded. It records the archive checksum and config digest and reloads that archive for smoke tests and publication. `compose.delivery.yaml` maps the existing `api` and `web` services to those images and disables their builds and pulls. It can be layered after the Vault production override; CI runs the smoke test with synthetic settings. OCI labels identify the source repository and commit.
 
-Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/backend` and `ghcr.io/<owner>/<repository>/frontend`. A SHA tag identifies the source commit. The registry manifest digest identifies immutable image content. Only the protected `main` push publication job has `packages: write`. A maintainer can set `GHCR_PUBLISH_ENABLED=true` in **Settings → Secrets and variables → Actions → Variables** after approval and a successful integrated run. Verify package visibility and grant only the intended consumers read access. For a private local pull, authenticate with an authorized package-read credential through standard input.
+Release publishes GHCR packages at `ghcr.io/<owner>/<repository>/backend` and `ghcr.io/<owner>/<repository>/frontend`. A SHA tag identifies the source commit. The registry manifest digest identifies immutable image content. Only the protected `main` push publication job has `packages: write`. A maintainer can set `GHCR_PUBLISH_ENABLED=true` in **Settings → Secrets and variables → Actions → Variables** after approval and a successful integrated run. Verify package visibility and grant only the intended consumers read access. For a private local pull, authenticate with an authorized package-read credential through standard input.
 
-[Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. Successful protected-main delivery triggers a separate deployment workflow. Both automatic and manual runs require production environment approval. The VM verifies the running images and performs the deployed HTTPS security smoke test, and the deployment run retains release-linked evidence.
+[Infrastructure & Deployment](./infrastructure.md) consumes `release.json` from the `container-release` artifact. It contains the source SHA, successful validation status, and two immutable image references. With `GCP_DEPLOY_ENABLED=true` a successful protected-main delivery can proceed automatically. Manual dispatch supplies the current delivery run ID. Both paths use `gcp-production`. Require independent reviewer approval in the environment settings. The workflow declaration alone cannot verify those settings. The VM checks running images and HTTPS responses, and the deployment run retains release-linked evidence.
+
+The [Production contract workflow](https://github.com/Oralbaev/secure-university-portal/blob/main/.github/workflows/production-contract.yml) runs for matching PR paths or manual dispatch. Its runner-side tests are separate from production deployment.
 
 ### Protected AI, sandbox and delivery changes
 
@@ -51,7 +61,7 @@ Release uses private-by-default GHCR packages at `ghcr.io/<owner>/<repository>/b
 `pull_request_target`. It never checks out or executes PR code; it reads the
 changed-file list, current labels and reviews through the GitHub API.
 
-When a pull request changes a protected path, the `agent-policy` check fails
+When a pull request changes a protected path, the **Agent change policy** check fails
 until both conditions hold:
 
 1. The `security-reviewed` label is present.
@@ -64,7 +74,7 @@ release-gate scripts, `.gitleaks.toml`, `.gitleaksignore`, `compose.agents*.yaml
 agent/MCP configuration and the security/incident docs.
 `.github/CODEOWNERS` requests review for the same paths.
 
-Repository settings must require the `agent-policy` check and CODEOWNERS review,
+Repository settings must require the **Agent change policy** check and CODEOWNERS review,
 and dismiss stale approvals when new commits are pushed. Without those settings
 the workflow is advisory only. The script fails closed on API errors, malformed
 events, incomplete pagination and cross-origin pagination links.
@@ -142,4 +152,4 @@ semgrep scan --config auto --error
 gitleaks git --redact .
 ```
 
-See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for GitHub Pages setup.
+See [troubleshooting](./troubleshooting.md) for fixes and the [developer guide](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/DEVELOPER_GUIDE.md) for the GitHub Pages publication flow.

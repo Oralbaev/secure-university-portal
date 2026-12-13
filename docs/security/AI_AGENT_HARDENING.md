@@ -1,9 +1,6 @@
 # AI agent hardening
 
-This document describes the local AI developer-tooling stack: a LiteLLM
-gateway, an isolated OpenCode sandbox and the controls around them. It is
-developer tooling, separate from the portal production stack, and it is not
-deployed to GCP.
+The local AI stack includes the LiteLLM gateway for OpenCode and separate Claude Code and Codex subscription sandboxes. These services run outside the portal deployment.
 
 - Threat-model entries: **T21** (key/spend exposure) and **T22** (agent action
   and sandbox boundary) in
@@ -14,32 +11,10 @@ deployed to GCP.
 
 ## Architecture
 
-```text
-opencode sandbox (uid/gid of the host user, read-only root)
-  |  ai-internal only (internal: true)
-  v
-litellm :4000  ---- ai-egress ----> DeepSeek
-  |                   (only the gateway joins this network)
-  v
-litellm-db (Postgres: keys, budgets, spend logs)
-
-deps (one-shot npm ci) -- ai-prep (egress) --> npm registry
-mongo-test (tmpfs, no auth) -- ai-internal --> backend integration tests
-
-claude sandbox (native login, host bind-mount credentials)
-  |  ai-proxy-claude only (internal: true)
-  v
-claude-egress (CONNECT allowlist) -- ai-egress --> Anthropic
-
-codex sandbox (native login, host bind-mount credentials)
-  |  ai-proxy-codex only (internal: true)
-  v
-codex-egress (CONNECT allowlist) -- ai-egress --> ChatGPT / OpenAI auth
-```
+See the [local AI network diagram](../NETWORK_ARCHITECTURE.md#local-ai-agents) for the three model routes, credential boundaries and patch handoff.
 
 The Compose project is `uninet-agents`, defined in `compose.agents.yaml`. The
-sandbox services are behind the `sandbox` profile, so a plain `docker compose
-up -d` starts only the gateway and its database. The CI overlay
+sandbox services are behind the `sandbox` profile, so `docker compose --env-file .env.agents -f compose.agents.yaml up -d` starts only the gateway and its database. The CI overlay
 (`compose.agents.ci.yaml`) replaces DeepSeek with a deterministic mock provider
 and adds no new privileges.
 
@@ -47,11 +22,11 @@ and adds no new privileges.
 
 | Boundary | Control |
 | --- | --- |
-| Host → gateway | Loopback-only port `127.0.0.1:${LITELLM_PORT:-4000}`; the gateway is the only container with provider egress (`ai-egress`). |
+| Host → gateway | Loopback-only port `127.0.0.1:${LITELLM_PORT:-4000}`; LiteLLM and the two per-tool proxies use `ai-egress`. |
 | Gateway → database | Private `ai-data` network; only LiteLLM and Postgres join it. |
-| Sandbox → gateway | Private `ai-internal` network. The sandbox joins no other network and publishes no ports. |
-| Sandbox → host | Read-only root, dropped capabilities, `no-new-privileges`, default seccomp, no Docker socket, no host home or credential mounts. |
-| Sandbox → internet | `ai-internal` is `internal: true`; external HTTP, HTTPS and DNS fail. LiteLLM is the only model path. |
+| OpenCode sandbox → gateway | Private `ai-internal` network. The sandbox joins no other network and publishes no ports. |
+| OpenCode sandbox → host | Read-only root, dropped capabilities, `no-new-privileges`, default seccomp, no Docker socket, no host home or credential mounts. |
+| OpenCode sandbox → internet | `ai-internal` is `internal: true`; external HTTP, HTTPS and DNS fail. LiteLLM is the only model path. |
 | Dependency install | `deps` runs once with egress on `ai-prep`, as the same non-root uid, read-only, without the workspace's agent process. |
 | Workspace → host repository | The workspace is a disposable export; the host checkout is never mounted or modified. |
 | Claude/Codex sandbox → provider | Only the per-tool egress proxy (`ai-proxy-<tool>`, `internal: true`); the proxy allows CONNECT to the observed provider hosts only. The sandbox never joins `ai-egress`, so bypassing the proxy still has no route. |
@@ -233,8 +208,7 @@ The real DeepSeek path is verified only when an operator runs
 small amount; it is not part of CI or the default verification.
 
 GitHub Actions (`.github/workflows/agents.yml`) runs the Compose validation,
-guardrail unit and integration tests, the sandbox contract plus offline project
-tests, and the mock OpenCode smoke test. It is local-tooling evidence and is
+guardrail unit and integration tests, the OpenCode sandbox contract and offline project tests, the Claude Code and Codex sandbox contract, and the mock OpenCode smoke test. It is local-tooling evidence and is
 not a portal release gate.
 
 ## Limitations and residual risk
@@ -244,8 +218,7 @@ not a portal release gate.
   isolated by gVisor or a VM. High-assurance runs need one of those.
 - Prompt injection is inherent to using a model. Guardrails are best-effort
   pattern detection plus network/filesystem isolation, not a proof.
-- The gateway is loopback-only and has no SSO or per-user identity; a leaked
-  virtual key is usable by any local process that can reach the port.
+- The gateway publishes only on loopback and also listens on the internal agent network. Protect virtual keys from other processes with access to either path.
 - Spend logs are batched (about 10 seconds plus jitter), so a sudden spend
   spike can lag. Alerts are not wired into Prometheus/Loki in this phase.
 - Vault, GCP, TLS, IAP and production networking are out of scope for this

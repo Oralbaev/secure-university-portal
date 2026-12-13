@@ -1,6 +1,6 @@
 # Infrastructure image review
 
-Trivy 0.77.0 assessed Linux AMD64 images against the database published on 2026-12-09 at 13:20 UTC. Counts are package and scan-target occurrences. Deployment remains blocked pending review of the unresolved findings and coverage gaps. The application image gates are independent of this review.
+Trivy 0.77.0 assessed Linux AMD64 images against the database published on 2026-12-09 at 13:20 UTC. Counts are package and scan-target occurrences. This historical review flagged findings and coverage gaps for release review. The [subsequent deployment](../RUNTIME_SECURITY_EVIDENCE.md) provides no new infrastructure scan counts or blanket risk acceptance. The application image gates are independent of this review.
 
 | Updated image | HIGH / CRITICAL before | HIGH / CRITICAL after | Local verification |
 | --- | ---: | ---: | --- |
@@ -17,7 +17,7 @@ The WAF's original full scan needs the Java vulnerability database. The before c
 
 | Component | Findings and fix availability | Runtime applicability and residual risk |
 | --- | --- | --- |
-| Alertmanager and Prometheus | `CVE-2026-78661` affects `golang.org/x/net`. Trivy lists 0.62.0 as fixed. | Both are non-root and reachable only from loopback or monitoring peers. Network code remains present in the services. Recheck the next compatible upstream images. |
+| Alertmanager and Prometheus | `CVE-2026-78661` affects `golang.org/x/net`. Trivy lists 0.62.0 as fixed. | Both are non-root. The GCP overlay removes host port bindings and operators use SSH forwards. Network code remains present in the services. Recheck the next compatible upstream images. |
 | cAdvisor | Remaining HIGH examples include `CVE-2026-107494` and `CVE-2026-124709` (Alpine OpenSSL 3.5.10-r0), `CVE-2026-140044` (BusyBox 1.37.0-r31) and `CVE-2026-84445` (gRPC 1.82.2/1.83.2). The old CRITICAL `CVE-2026-31789`, `CVE-2026-33186` and `CVE-2025-68121` are absent from the new scan. | cAdvisor requires root and has read-only access to host cgroup and containerd metadata. Internal networking and dropped capabilities limit exposure while host impact remains possible. Verify the real read-only socket proxy on the Linux host before release. |
 | MongoDB | `CVE-2025-68121` remains in `gosu`. Trivy lists Go 1.24.13/1.25.7 or a later patched branch. | Production uses UID 999 and authentication on the internal data network. The image entrypoint uses `gosu` for root startup. The tool remains present and must stay unused in production. |
 | Vault server and Agent | `CVE-2026-107494`, `CVE-2026-124709` and `CVE-2026-140044` have distribution package fixes. Trivy records no fixed version of `go-jose/v3` for `CVE-2026-116587`. | Private TLS network, non-root runtime, scoped AppRole and read-only secret delivery reduce exposure. The impact of a Vault compromise remains high. Verify a patched compatible Vault image before release. |

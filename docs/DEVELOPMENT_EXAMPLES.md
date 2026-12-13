@@ -26,15 +26,15 @@
 - **Analysis evidence:** the first workflow pair produced inconsistent audit results for the same tree: the push run passed six jobs while the PR run failed `npm audit (front)`. Local audits reported 0 vulnerabilities. We changed workflow triggers so feature branches run through `pull_request`, while push checks run only on `main`. All six PR checks passed on commits `4b14a33`, `0e10cae`, and `469746e`; local backend tests (8/8), frontend lint/build, and both dependency audits also passed on 2026-10-22. The live checks are at [PR #3 Actions checks](https://github.com/Oralbaev/secure-university-portal/pull/3/checks).
 - **Assessment:** PR #3 demonstrates review, automated analysis, and remediation. Stale approvals are dismissed after later commits, so the live PR must show an approval and passing checks for the head being presented. The local development API was verified to bind only to loopback.
 
-## Current checks added for the next pull requests
+## Historical checkpoint checks
 
 - **Local rerun, 2026-10-22:** backend tests passed 8/8 with `npm test`; frontend `npm run lint` passed; `npm run build` passed with a Vite warning that the minified JS bundle is about 1.04 MB; `npm audit --audit-level=high` reported 0 vulnerabilities for both backend and frontend.
 - Identity API runtime demonstration: 16 of 16 local checks passed against a disposable MongoDB instance; see [Identity Management Demonstration](IDENTITY_DEMO.md). This is local evidence, not proof of production deployment.
-- The first GitHub run found 17 fixable frontend dependency advisories. `npm audit fix` refreshed the frontend lockfile; current local audits report 0 vulnerabilities in both lockfiles.
+- The first GitHub run found 17 fixable frontend dependency advisories. `npm audit fix` refreshed the frontend lockfile; checkpoint audits reported 0 vulnerabilities in both lockfiles.
 - The first Semgrep run found dynamic module-loading paths, a missing Dependabot cooldown, and a CSRF check that does not apply to the current explicit Bearer-token auth. Module loading is now allowlisted, Dependabot cooldowns are configured, and the auth decision is documented at the app boundary.
 - The Multer upload helper now uses the 2.4.x line and enforces finite file, field, nesting, and array-index limits.
-- GitHub Actions now defines these checks plus Semgrep and Gitleaks scans. Feature branch changes are checked by the PR event; push checks run only on `main` to avoid duplicate CI on each PR update. All six PR checks passed on `4b14a33`. Branch protection requires all six jobs and one approval on `main`; approvals are dismissed when new commits arrive.
+- GitHub Actions now defines these checks plus Semgrep and Gitleaks scans. Feature branch changes are checked by the PR event; push checks run only on `main` to avoid duplicate CI on each PR update. All six PR checks passed on `4b14a33`. The six-check rule described that checkpoint.
 
-## Evidence still needed
+## Final release
 
-1. Confirm all six checks pass on the final PR head and obtain a fresh approval for that head.
+See [runtime evidence](RUNTIME_SECURITY_EVIDENCE.md) for the merged PRs, workflow runs and GCP deployment. Review the [current delivery gates](../developer-hub/pipeline.md#secure-container-delivery) and check approval on each new PR head.

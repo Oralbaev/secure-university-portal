@@ -1,10 +1,8 @@
 # Edge WAF (nginx + ModSecurity CRS)
 
-The edge uses the digest-pinned OWASP CRS 4.31.0 image from `compose.yaml`. It terminates
-TLS on 443, redirects HTTP to HTTPS on 80, runs OWASP CRS in anomaly-scoring
-mode at paranoia level 1, and proxies to the `web` SPA/API server.
+The edge uses the digest-pinned OWASP CRS 4.31.0 image from [base Compose](../../compose.yaml). It terminates TLS, runs anomaly scoring at paranoia level 1 and proxies to `web`. Local Compose binds loopback HTTP 80 and HTTPS 443 by default and redirects HTTP to HTTPS. The local monitoring ports are separate.
 
-Only the WAF publishes host ports. `api` and `mongo` stay on internal networks.
+The [production overlay](../../compose.production.yaml) publishes only `127.0.0.1:443` to WAF port 8443. The API and MongoDB have no host port in either configuration.
 
 ## Runtime layout
 
@@ -49,9 +47,7 @@ on the host and mount them read-only at:
 ```
 
 The certificate generation script reuses an existing key, so it will not
-overwrite mounted files. For production, the deployment owner should provision
-the certificate (and set `SERVER_NAME`) through the deployment platform rather
-than committing key material to this repository.
+overwrite mounted files. Production mounts `waf.crt` and `waf.key` read-only from the host secret directory. Keep the approved certificate and key outside the checkout.
 
 ## CRS policy and exclusions
 

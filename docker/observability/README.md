@@ -11,8 +11,9 @@ alloy:12345 ──────┘
 docker JSON logs ──▶ alloy ──▶ loki
 ```
 
-The WAF remains the only service with public host ports. Prometheus, Grafana,
-Loki and Alertmanager publish on loopback only:
+In [production](../../compose.production.yaml), only WAF HTTPS is published on VM loopback. Use the [SSH forwards](../../developer-hub/infrastructure.md#windows-demonstration-access) for Grafana, Prometheus and Alertmanager. Loki stays internal.
+
+The following loopback bindings apply to local [base Compose](../../compose.yaml).
 
 | Service | Loopback URL |
 |---|---|
@@ -31,19 +32,17 @@ instead. See the [production setup](../../developer-hub/secrets-management.md#ru
 | Component | Image | Purpose |
 |---|---|---|
 | Prometheus | `prom/prometheus:v3.16.0` | Metrics scrape, 7-day / 1 GB TSDB retention |
-| Alertmanager | `prom/alertmanager:v0.28.1` | Alert routing and optional Telegram delivery |
-| Grafana | `grafana/grafana:13.2.7` | Provisioned Prometheus/Loki dashboards |
+| Alertmanager | `prom/alertmanager:v0.35.1` | Alert routing and optional Telegram delivery |
+| Grafana | `grafana/grafana:13.2.8` | Provisioned Prometheus/Loki dashboards |
 | Loki | `grafana/loki:3.6.22` | Log store, 7-day retention |
 | Alloy | `grafana/alloy:v1.22.0` | Docker log collection and Loki push |
-| cAdvisor | `gcr.io/cadvisor/cadvisor:v0.55.1` | Per-container CPU and memory |
+| cAdvisor | `ghcr.io/google/cadvisor:v0.61.1` | Per-container CPU and memory |
 | node-exporter | `prom/node-exporter:v1.13.1` | Host CPU, memory and filesystem |
 | docker-socket-proxy | `tecnativa/docker-socket-proxy:3.4` (pinned digest) | Read-only Docker API access for Alloy/cAdvisor |
 
 Prometheus loads alerting rules from
 `docker/observability/prometheus/alerts.yml` and sends firing alerts to
-Alertmanager. Alertmanager routes them to Telegram when real credentials are
-configured; otherwise the stack still starts and rules remain visible in the
-Prometheus UI. See [Alerts](#alerts) below.
+Alertmanager. Local Compose can start with placeholder Telegram values. The production entrypoint requires valid token and chat file formats. See [Alerts](#alerts) below.
 
 ## Hardening
 
@@ -94,8 +93,7 @@ into, or modify another container.
 cAdvisor is the one root service in the stack. It needs the root-owned
 containerd socket and host cgroup view to collect container metrics. It still
 has `cap_drop: [ALL]`, `no-new-privileges`, a read-only root filesystem and
-read-only bind mounts (`/sys` and the containerd socket). It cannot write to the
-host.
+read-only bind mounts (`/sys` and the containerd socket). Access to the runtime socket remains a privileged trust boundary.
 
 ## Retention and disk
 
@@ -221,7 +219,7 @@ curl -sG http://127.0.0.1:3100/loki/api/v1/query_range \
   --data-urlencode 'query={service="api"} |= "request completed"' \
   --data-urlencode 'limit=5' | jq
 
-# Only 80/443 are public; monitoring ports are loopback
+# Local Compose defaults to loopback for both edge and monitoring ports
 ss -ltn
 
 # Inspect hardening and loopback bindings

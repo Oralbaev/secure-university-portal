@@ -11,4 +11,7 @@ hero:
     - theme: alt
       text: Explore CI checks
       link: /pipeline
+    - theme: alt
+      text: Architecture and evidence
+      link: /architecture
 ---

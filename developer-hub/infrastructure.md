@@ -1,23 +1,12 @@
 # Infrastructure & Deployment
 
-The target is a private Ubuntu 24.04 Compute Engine VM. Deployment stays disabled until a verified container release, production Compose, the proxy/WAF configuration, and an approved GitHub environment are available.
-
-```text
-Verified GHCR manifest → automatic or manual run → reviewer approval → OIDC / WIF
-                                                                    │
-Operator or deployment identity ───── IAP SSH / OS Login ──► private Shielded VM
-                                                              ├─ HTTPS proxy on loopback
-                                                              ├─ frontend + backend
-                                                              ├─ internal MongoDB + disk
-                                                              └─ internal Vault + Agent
-Cloud NAT: outbound APT and registry access. Public application ingress stays closed.
-```
+UNINET runs on a private Ubuntu 24.04 Compute Engine VM. The [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) links the successful GCP deployment of `c322381` and operator checks. See the [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) and [software delivery flow](./pipeline.md#software-delivery). The provisioning steps below describe initial setup and controlled replacement.
 
 | Layer | Control and source |
 | --- | --- |
 | Host | `infrastructure/gcp/provision.sh` creates dedicated networking, IAP-only ingress, an unprivileged VM identity and a retained disk. `infrastructure/hardening/harden.sh` sets up SSH, updates, Docker log rotation, UFW and disables swap. |
 | Container | `scripts/gcp/deployment.py` checks immutable references, non-root users, capability drops, private networks, volume names and proxy-only ports. `scripts/deploy.sh` checks runtime image IDs and HTTPS readiness. |
-| Application | Existing authorization and Vault integration remain in place. The teammate proxy/WAF and monitoring configuration are required. |
+| Application | The WAF terminates TLS, web Nginx proxies API calls and Vault Agent renders backend secrets. Monitoring stays on private Docker networks. |
 | Delivery | `.github/workflows/deploy-gcp.yml` verifies the delivery commit and mandatory jobs, then uses approved keyless access to a fixed root-owned wrapper. |
 
 ## Plan and provision
@@ -156,7 +145,7 @@ sudo /usr/local/sbin/uninet-deploy --check < /path/to/verified/release.json
 
 ## Deploy, verify and roll back
 
-Once enabled, successful [Container delivery](./pipeline.md) from a protected main push starts **Deploy verified release to GCP** automatically. Manual dispatch on main takes a successful delivery run ID for the current SHA. The privileged job waits for the independent `gcp-production` reviewer for either trigger. It checks the delivery attempt, gates, artifact ID and current protected main again immediately before IAP SSH.
+After [Container delivery](./pipeline.md) completes on main, the automatic workflow evaluates the release conditions. Manual dispatch on main takes a successful delivery run ID for the current SHA. Both require protected main, a non-fork repository and `GCP_DEPLOY_ENABLED=true`. The privileged job uses `gcp-production`. Configure independent approval as described [above](#configure-deployment-identity-and-approval) and check the environment review record for each release. The job verifies the delivery attempt, gates, artifact ID and current protected main again immediately before IAP SSH.
 
 Both triggers share the `uninet-gcp-production` job concurrency group. With `queue: max` up to 100 jobs can wait behind the running job. Additional arrivals can be cancelled at capacity. Queue order follows admission time and can differ from commit or approval order. Recheck the latest main delivery if a run is cancelled. A queued candidate must still match protected main, the original delivery attempt, artifact ID and SHA-256 metadata immediately before IAP SSH. A new push can arrive after that check. The VM also holds an exclusive lock through receipt recording. See [GitHub concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idconcurrency).
 
@@ -239,7 +228,15 @@ key rejection offers explicit consent to register the existing public key for
 ports 3000, 9090 and 9093. `-CaFile` supplies trust for the readiness probe
 without changing Windows global certificate trust.
 
+The operator reported a temporary Windows Schannel revocation-checking limitation during the final connection. See the [operator confirmation](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-confirmation). The script still uses its original TLS checks.
+
 ## Live deployment and defense evidence
+
+Use the [release evidence for c322381](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) for the final demonstration. It distinguishes Actions results, operator confirmation and coverage still to be verified.
+
+### Earlier demonstration on 59ae042
+
+The counts and scenarios below belong only to this earlier revision.
 
 The operator reported that commit `59ae042bdc5f2f4f639b91a955e61457fd89f83a`
 was deployed to private VM `uninet-portal` in `us-central1-a`. Container Delivery
@@ -270,7 +267,7 @@ tracked. Vault requires manual unseal after restart, AppRole Secret IDs expire,
 and recovery depends on protecting and backing up recovery material separately
 from the single VM and its disk.
 
-Public access stays disabled. Confirm the real domain, certificate, proxy and WAF with their owner, then review an approved HTTPS-only public entry point separately. Keep API, MongoDB, Vault and monitoring off public ports. Docker port publishing can bypass UFW, so the rollout requires loopback-only proxy binding as well as GCP ingress restrictions.
+Public access stays disabled. Any future public entry point requires separate review. Keep API, MongoDB, Vault and monitoring off public ports. Docker port publishing can bypass UFW, so the rollout requires loopback-only proxy binding as well as GCP ingress restrictions.
 
 ## Defense FAQ
 
