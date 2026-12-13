@@ -1,0 +1,37 @@
+# Security-sensitive delivery, AI gateway and sandbox paths.
+# Replace @Oralbaev with a security team handle when one exists.
+# The same paths are enforced by scripts/security/agent-policy.cjs.
+
+# Delivery and repository policy
+/.github/workflows/ @Oralbaev
+/.github/CODEOWNERS @Oralbaev
+/CODEOWNERS @Oralbaev
+/docs/CODEOWNERS @Oralbaev
+/.github/pull_request_template.md @Oralbaev
+/.github/dependabot.yml @Oralbaev
+/scripts/security/ @Oralbaev
+/scripts/delivery/ @Oralbaev
+/.gitleaks.toml @Oralbaev
+/.gitleaksignore @Oralbaev
+
+# AI gateway and sandbox
+/compose.agents*.yaml @Oralbaev
+/docker/agents/ @Oralbaev
+/.env.agents @Oralbaev
+/.env.agents.example @Oralbaev
+/scripts/agents/ @Oralbaev
+
+# Agent and MCP configuration
+/opencode.json @Oralbaev
+/opencode.jsonc @Oralbaev
+/.opencode/ @Oralbaev
+/.mcp.json @Oralbaev
+/.mcp/ @Oralbaev
+/.claude/ @Oralbaev
+/.codex/ @Oralbaev
+/CLAUDE.md @Oralbaev
+
+# Security documentation
+/docs/security/ @Oralbaev
+/docs/INCIDENT_RESPONSE.md @Oralbaev
+/developer-hub/incident-response.md @Oralbaev

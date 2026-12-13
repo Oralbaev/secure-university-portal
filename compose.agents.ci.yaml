@@ -1,0 +1,56 @@
+# CI-only overlay for compose.agents.yaml. It replaces the real DeepSeek model
+# with a deterministic mock so guardrail and cost tests need no provider key.
+
+services:
+  litellm:
+    volumes:
+      - ./docker/agents/litellm/config.ci.yaml:/app/config.yaml:ro
+      - ./docker/agents/litellm/guardrails:/app/uninet_guardrails:ro
+    environment:
+      MOCK_API_KEY: mock-key
+    depends_on:
+      litellm-db:
+        condition: service_healthy
+      mock-openai:
+        condition: service_healthy
+
+  mock-openai:
+    image: python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
+    user: "65534:65534"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    volumes:
+      - ./docker/agents/litellm/mock_openai.py:/app/mock_openai.py:ro
+    command: ["python", "/app/mock_openai.py"]
+    networks:
+      - ai-internal
+    expose:
+      - "8000"
+    mem_limit: 64m
+    cpus: "0.25"
+    pids_limit: 64
+    ulimits:
+      nofile: 256
+    stop_grace_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s

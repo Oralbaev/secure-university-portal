@@ -3,7 +3,8 @@
 The canonical plan is
 [docs/INCIDENT_RESPONSE.md](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/INCIDENT_RESPONSE.md).
 It defines the severity matrix, roles, lifecycle, evidence handling, runbooks
-for the T1–T20 threats, and the postmortem template.
+for the T1–T22 threats (including the local AI gateway and agent sandbox), and
+the postmortem template.
 
 ## What developers need to know
 
@@ -19,6 +20,10 @@ for the T1–T20 threats, and the postmortem template.
 - **Watch the alerts.** Prometheus loads
   `docker/observability/prometheus/alerts.yml`; the `uninet-security` Grafana
   dashboard shows active incidents, security events, auth failures and API 5xx.
+- **AI agent incidents are local tooling incidents.** LiteLLM spend and
+  guardrail logs and the agent container logs stay local; they are not part of
+  the portal Loki stream. Preserve them with the workspace patch and follow
+  T21/T22 in the canonical plan.
 - **After the fix, add a control.** Update the runbook row, alert rule or test
   that should have caught the issue.
 

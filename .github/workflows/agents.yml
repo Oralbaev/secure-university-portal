@@ -1,0 +1,65 @@
+name: AI agent gateway
+
+on:
+  pull_request:
+    paths:
+      - 'compose.agents*.yaml'
+      - 'docker/agents/**'
+      - 'scripts/agents/**'
+      - '.env.agents.example'
+      - '.gitleaks.toml'
+      - '.github/workflows/agents.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'compose.agents*.yaml'
+      - 'docker/agents/**'
+      - 'scripts/agents/**'
+      - '.env.agents.example'
+      - '.gitleaks.toml'
+      - '.github/workflows/agents.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    name: Agent compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the gateway composition
+        run: |
+          docker compose --env-file .env.agents.example -f compose.agents.yaml config --quiet
+          docker compose --env-file .env.agents.example \
+            -f compose.agents.yaml -f compose.agents.ci.yaml config --quiet
+
+  guardrail-unit:
+    name: Guardrail unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test detectors and policy
+        run: |
+          python3 -m unittest discover \
+            -s docker/agents/litellm/guardrails \
+            -t docker/agents/litellm \
+            -p 'test_*.py'
+
+  gateway-integration:
+    name: Gateway guardrail integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test guardrails, fail-closed behavior and spend
+        run: bash scripts/agents/test-guardrails.sh

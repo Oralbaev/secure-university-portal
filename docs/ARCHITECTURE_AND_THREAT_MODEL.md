@@ -226,6 +226,18 @@ comma-separated. The bands match section 6.1: 1–4 Low, 5–9 Medium, 10–15 H
   the two passes are not confused. Detection, triage and response controls are
   documented in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
 
+### 6.6 AI developer-tooling addendum
+
+The local AI agent gateway and sandbox are developer tooling, not part of the
+deployed portal. Their threats are tracked separately so the application totals,
+bands and heat maps above stay stable. Incident steps are T21–T22 in
+[INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
+
+| ID | STRIDE | Primary asset | L | I | Score | Band | Rationale | Existing and planned controls |
+|---|---|---|---|---|---|---|---|---|
+| T21 | Information disclosure / Tampering | AI gateway virtual key, provider key and spend | 2 | 4 | 8 | Medium | A leaked virtual key can be replayed from outside the sandbox, while a stolen provider or master key can spend money and reach model data. The gateway is local and loopback-only, but keys can leak through prompts, logs or a compromised agent. | Existing: local LiteLLM/Postgres gateway, scoped virtual keys, team/key budgets, rate limits, spend logs, prompt-content logging off, guardrail and protected gateway paths. Planned: isolated agent network and sandbox. |
+| T22 | Tampering / Elevation of privilege | Agent workspace and host/container boundary | 3 | 4 | 12 | High | Prompt injection or model-generated commands can modify the workspace, attempt credential access or try to escape the container. The workspace is untrusted and the host Docker daemon is root-equivalent. | Existing: guardrail, local gateway spend/audit trail and protected sandbox paths. Planned: non-root/read-only sandbox, dropped capabilities, no host credentials or Docker socket, internal-only network and negative tests. |
+
 ## 7. Numeric threat model — residual pass
 
 This section re-scores the same T1–T20 threats after the existing controls and
@@ -266,7 +278,7 @@ Residual likelihood anchors:
 | Secret and dependency hygiene | `.env` ignored, Gitleaks, 32-byte production secret check, lockfiles, Dependabot, `npm audit`, Semgrep | T7, T11, T13, T20 |
 | Logging and monitoring | pino redaction, audit log with field stripping, WAF `AHZ` audit parts, loopback monitoring, retention caps, alerts, Telegram delivery | T8, T9, T16, T17, T18 |
 | Runtime hardening | non-root users, `cap_drop: ALL`, read-only root filesystems, `no-new-privileges`, default seccomp, internal networks, read-only Docker socket proxy | T9, T12, T14 |
-| Incident response | severity matrix, roles, lifecycle, evidence handling, T1–T20 runbooks, incident register, Prometheus alerts and Telegram delivery | All, especially T1, T7, T8, T12, T13, T18, T20 |
+| Incident response | severity matrix, roles, lifecycle, evidence handling, T1–T22 runbooks (20 application plus the AI-tooling addendum), incident register, Prometheus alerts and Telegram delivery | All, especially T1, T7, T8, T12, T13, T18, T20, T21, T22 |
 
 ### 7.3 Residual risk register
 
@@ -336,6 +348,16 @@ Residual likelihood anchors:
 6. **Data tier:** add MongoDB authentication and review the remaining read-path
    limits (T3, T5, T9).
 
+### 7.7 AI developer-tooling residual risk
+
+These are the expected residual ratings after the planned local AI tooling is
+implemented. They are not claims about the current repository state.
+
+| ID | Residual | Why accepted now | Required follow-up |
+|---|---|---|---|
+| T21 | Medium 8 | The gateway is local and loopback-only, and keys are scoped and budgeted; a leaked key still needs the sandbox network or a local operator to be useful. | Complete the sandbox build, verify key scoping and spend logging end to end, and rehearse key revocation. |
+| T22 | High 12 | The sandbox reduces host impact but rootful Docker and the host `docker` group remain root-equivalent; prompt injection is inherent to the tool. | Complete the sandbox and negative tests, then add rootless Docker/gVisor or VM isolation for high-assurance runs. |
+
 ## 8. Security requirements derived from the model
 
 1. Authentication must be enforced by the API for every private resource.
@@ -346,6 +368,7 @@ Residual likelihood anchors:
 6. CI must block pull requests on required build, test, and security checks.
 7. Authentication and administrator actions should be auditable without recording passwords, tokens, or sensitive academic values.
 8. Academic records now have backend models/routes, per-record authorization, and allowed/denied tests. Apply the same pattern to attendance, requests, and files before those records are added.
+9. Changes to CI workflows, CODEOWNERS, secret-scanning rules, the AI gateway, the sandbox, or agent/MCP configuration require the `security-reviewed` label and a human approval on the latest commit, enforced by trusted default-branch code.
 
 ## 9. Known scope gaps
 
