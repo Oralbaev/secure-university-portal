@@ -50,6 +50,12 @@ RUN chmod 0555 /usr/local/bin/agent-entrypoint.sh \
        chown "${AGENT_UID}:${AGENT_GID}" /workspace /home/agent
 
 WORKDIR /workspace
+
+# End the shared base stage non-root so a scanner that is not multi-stage aware
+# still sees a non-root USER before the entrypoint. The tool stages switch back
+# to root only for the global npm install and then end non-root again.
+USER ${AGENT_UID}:${AGENT_GID}
+
 ENTRYPOINT ["/usr/local/bin/agent-entrypoint.sh"]
 
 # ---------------------------------------------------------------------------
@@ -60,6 +66,9 @@ FROM base AS opencode
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 ARG OPENCODE_VERSION=2.5.1
+
+# The base stage ends non-root; install the global CLI as root, then drop back.
+USER root
 
 # Install by exact version and refuse to build if the binary reports anything
 # else. npm's optional platform packages pull the matching prebuilt binary.
@@ -92,6 +101,8 @@ ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 ARG CLAUDE_VERSION=2.1.346
 
+USER root
+
 RUN npm_config_cache=/tmp/npm-cache \
     npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
     && claude --version | grep -F "${CLAUDE_VERSION}" \
@@ -118,6 +129,8 @@ FROM base AS codex
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 ARG CODEX_VERSION=0.177.4
+
+USER root
 
 RUN npm_config_cache=/tmp/npm-cache \
     npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" \
