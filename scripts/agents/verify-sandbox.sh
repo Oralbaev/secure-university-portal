@@ -101,7 +101,7 @@ fi
 
 echo "== workspace =="
 "$SCRIPT_DIR/run.sh" --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" \
-  --workspace "$WORKSPACE" --prepare-only --skip-deps
+  --workspace "$WORKSPACE" --prepare-only
 
 echo "== services =="
 compose up -d --wait litellm mongo-test
@@ -169,7 +169,7 @@ const env = c.Env || []
 const hasEnv = (prefix) => env.some((line) => line.startsWith(prefix))
 ok('HOME is the tmpfs home', hasEnv('HOME=/home/agent'))
 ok('gateway URL is internal', hasEnv('LITELLM_BASE_URL=http://litellm:4000'))
-ok('no Gemini key in the sandbox', !c.Env.some((item) => item.startsWith('GEMINI_API_KEY=')))
+ok('no Gemini key in the sandbox', !hasEnv('GEMINI_API_KEY='))
 ok('no provider key in the sandbox', !hasEnv('DEEPSEEK_API_KEY='))
 ok('no gateway master key in the sandbox', !hasEnv('LITELLM_MASTER_KEY='))
 ok('no database password in the sandbox', !hasEnv('POSTGRES_PASSWORD='))
