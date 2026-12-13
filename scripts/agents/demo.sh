@@ -29,7 +29,7 @@ unset AGENT_LITELLM_KEY AGENT_WORKSPACE DEEPSEEK_API_KEY GEMINI_API_KEY LITELLM_
   LITELLM_SALT_KEY POSTGRES_PASSWORD LITELLM_PORT UNINET_GUARDRAIL_FORCE_ERROR
 export UNINET_AGENT_STATE="$root/$mode" UNINET_SYNTHETIC_DEMO=1
 # Base Compose interpolates this before applying either demo overlay.
-export DEEPSEEK_API_KEY=unused-local-demo
+export DEEPSEEK_API_KEY=placeholder
 case "$mode" in
   demo)
     env_file="$root/mock.env"
