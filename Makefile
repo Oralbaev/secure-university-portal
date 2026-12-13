@@ -15,11 +15,13 @@ BUDGET ?= 25
 PROMPT ?=
 EXPORT ?=
 FORCE ?=
+PREP ?= 1
+NOPREP := $(if $(filter 0,$(PREP)),--no-prep,)
 PROMPTS_DIR ?= $(HOME)/.local/share/uninet-agents/demo-prompts
 
 .DEFAULT_GOAL := help
 
-.PHONY: help agent agent-key agent-prompt agent-shell agent-prompts \
+.PHONY: help agent agent-prep agent-key agent-prompt agent-shell agent-prompts \
 	agent-export agent-verify agent-test agent-smoke agent-clean \
 	gateway-up gateway-down gateway-logs
 
@@ -28,6 +30,7 @@ help:
 	  'make agent                 Open the secure OpenCode TUI in the sandbox' \
 	  'make agent-prompt PROMPT="..."  Run one prompt in the sandbox' \
 	  'make agent-shell           Open a bash shell in the sandbox' \
+	  'make agent-prep            Create the workspace and install deps, without starting' \
 	  'make agent-key             Mint the gateway virtual key (free)' \
 	  'make agent-prompts         List the local demonstration prompt pack' \
 	  'make agent-export          Export workspace changes as a patch' \
@@ -39,13 +42,14 @@ help:
 	  'make gateway-logs          Follow the gateway log' \
 	  'make agent-clean           Remove the sandbox workspace and state' \
 	  '' \
-	  'Variables: KEY=... ENV_FILE=... ALIAS=... BUDGET=... EXPORT=1 FORCE=1' \
+	  'Variables: KEY=... ENV_FILE=... ALIAS=... BUDGET=... EXPORT=1 FORCE=1 PREP=0' \
+	  'PREP=0 reuses the existing workspace (for fixtures added after agent-prep).' \
 	  'The gateway must run with .env.agents; make agent-key starts it.'
 
 agent:
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE); copy .env.agents.example and fill it in" >&2; exit 1; }
 	@test -f "$(KEY)" || $(MAKE) --no-print-directory agent-key
-	@$(AGENTS)/run.sh --key-file "$(KEY)"
+	@$(AGENTS)/run.sh $(NOPREP) --key-file "$(KEY)"
 
 agent-key:
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE); copy .env.agents.example and fill it in" >&2; exit 1; }
@@ -66,12 +70,16 @@ agent-prompt:
 	@test -n "$(PROMPT)" || { echo 'make: set PROMPT="..."' >&2; exit 1; }
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }
 	@test -f "$(KEY)" || $(MAKE) --no-print-directory agent-key
-	@$(AGENTS)/run.sh --key-file "$(KEY)" --prompt "$(PROMPT)" $(if $(EXPORT),--export,)
+	@$(AGENTS)/run.sh $(NOPREP) --key-file "$(KEY)" --prompt "$(PROMPT)" $(if $(EXPORT),--export,)
 
 agent-shell:
 	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }
 	@test -f "$(KEY)" || $(MAKE) --no-print-directory agent-key
-	@$(AGENTS)/run.sh --key-file "$(KEY)" --shell
+	@$(AGENTS)/run.sh $(NOPREP) --key-file "$(KEY)" --shell
+
+agent-prep:
+	@test -f "$(ENV_FILE)" || { echo "make: missing $(ENV_FILE)" >&2; exit 1; }
+	@$(AGENTS)/run.sh --prepare-only
 
 agent-prompts:
 	@if [ -d "$(PROMPTS_DIR)" ]; then \
