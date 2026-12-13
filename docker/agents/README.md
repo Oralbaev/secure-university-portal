@@ -75,6 +75,10 @@ endpoint; dependencies are installed once by the `deps` service before the
 agent starts.
 
 ```sh
+# Shortcut: starts the gateway, mints the key on first use, opens the TUI.
+make agent
+
+# Or drive the scripts directly:
 # Mint a scoped key once (prints it; store it with mode 600).
 export LITELLM_MASTER_KEY="$(... from .env.agents ...)"
 scripts/agents/new-key.sh --alias dev-star-opencode --models deepseek-flash \

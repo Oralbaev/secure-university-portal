@@ -182,8 +182,8 @@ not a portal release gate.
 ## Change control
 
 `compose.agents*.yaml`, `docker/agents/**`, `scripts/agents/**`,
-`.env.agents*`, agent/MCP configuration and the security/incident docs are
-protected paths. A change needs the `security-reviewed` label and a human
+`.env.agents*`, the root `Makefile`, agent/MCP configuration and the
+security/incident docs are protected paths. A change needs the `security-reviewed` label and a human
 approval on the latest commit via the `Agent change policy` job and CODEOWNERS.
 Do not weaken a guardrail or permission without a regression test and a
 threat-model update.

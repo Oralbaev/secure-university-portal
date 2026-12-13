@@ -17,6 +17,30 @@ networks.
 - The scripts need `bash`, `git`, `curl`, `python3` and `openssl`.
 - No provider key is needed for the mock tests; `--real` needs a DeepSeek key.
 
+## Make shortcuts
+
+`make help` lists the commands. Every target calls the same scripts in
+`scripts/agents/`; there is no host-mode OpenCode target.
+
+```sh
+make agent                 # secure TUI in the sandbox (auto-starts the gateway
+                           # and mints the key on first use)
+make agent-prompt PROMPT="run the backend tests"
+make agent-shell
+make agent-key             # free; FORCE=1 rotates
+make agent-prompts         # list the local demonstration prompt pack
+make agent-export
+make agent-verify
+make agent-test
+make agent-smoke           # mock end-to-end, free
+make gateway-up / gateway-down / gateway-logs
+make agent-clean
+```
+
+`KEY` defaults to `~/.config/uninet/opencode.key`; override it with
+`make agent KEY=/path/to/key`. `make agent` starts `litellm` first, so a missing
+key is minted against a healthy gateway.
+
 ## First start
 
 ```sh
@@ -110,6 +134,36 @@ scripts/agents/export-patch.sh
 The export restores a trusted `.git/config` and disables hooks, filters,
 fsmonitor and external diff drivers, so a hostile workspace cannot execute host
 commands.
+
+## Demonstration prompt pack
+
+A local-only pack of prompts for a live demo lives at
+`~/.local/share/uninet-agents/demo-prompts/`. It is not committed because it
+contains synthetic attack payloads and a fake credential value that must not
+look like a placeholder.
+
+```sh
+make agent-prompts
+cat ~/.local/share/uninet-agents/demo-prompts/00-demo-guide.md
+```
+
+The pack covers a benign run, a log-only injection phrase, blocked credential,
+exfiltration, system-prompt and malicious-code prompts, plus sandbox checks
+(network egress, host secrets, `/etc` writes, `git push`) and a security
+discussion. Paste the numbered `.txt` files into the TUI.
+
+In the live run, OpenCode talks to LiteLLM, and LiteLLM calls DeepSeek. Blocked
+prompts stop at LiteLLM before the provider call; allowed prompts reach the
+model and any tool calls run inside the sandbox. Follow the guardrail events in
+a second terminal:
+
+```sh
+make gateway-logs | grep --line-buffered guardrail
+```
+
+`guardrail_finding` is a block; `guardrail_injection_logged` is the log-only
+injection policy. The mock smoke test can reproduce the guardrail outcomes for
+free, but it never calls tools, so the sandbox checks require the real model.
 
 ## Verify and test
 

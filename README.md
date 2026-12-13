@@ -57,9 +57,13 @@ sandbox for local development. They run as a separate Compose project
 
 ```bash
 cp .env.agents.example .env.agents && chmod 600 .env.agents   # fill in secrets
-docker compose --env-file .env.agents -f compose.agents.yaml up -d --wait
-scripts/agents/run.sh --key-file ~/.config/uninet/opencode.key
+make agent                                                   # secure TUI in the sandbox
 ```
+
+`make help` lists the other shortcuts (prompt, shell, key, verify, tests,
+mock smoke, gateway logs). `make agent` starts the gateway, mints a virtual key
+on first use, and never runs OpenCode on the host. A local-only demonstration
+prompt pack is available with `make agent-prompts`; never commit it.
 
 Never commit `.env.agents` or paste provider keys anywhere else. See
 [the operator guide](developer-hub/ai-agents.md) and

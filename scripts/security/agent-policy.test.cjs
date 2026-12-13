@@ -44,6 +44,7 @@ test('protected path matching covers security, sandbox, gateway, agent and MCP p
     'scripts/security/agent-policy.cjs',
     'scripts/agents/run.sh',
     'scripts/delivery/required-checks.cjs',
+    'Makefile',
     '.gitleaks.toml',
     '.gitleaksignore',
     '.env.agents',

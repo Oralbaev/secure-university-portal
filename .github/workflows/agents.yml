@@ -6,6 +6,7 @@ on:
       - 'compose.agents*.yaml'
       - 'docker/agents/**'
       - 'scripts/agents/**'
+      - 'Makefile'
       - '.env.agents.example'
       - '.gitleaks.toml'
       - '.github/workflows/agents.yml'
@@ -15,6 +16,7 @@ on:
       - 'compose.agents*.yaml'
       - 'docker/agents/**'
       - 'scripts/agents/**'
+      - 'Makefile'
       - '.env.agents.example'
       - '.gitleaks.toml'
       - '.github/workflows/agents.yml'
@@ -39,6 +41,8 @@ jobs:
             --profile sandbox -f compose.agents.yaml config --quiet
           docker compose --env-file .env.agents.example \
             -f compose.agents.yaml -f compose.agents.ci.yaml config --quiet
+      - name: Validate the agent shortcuts
+        run: make help >/dev/null
 
   sandbox-contract:
     name: Sandbox contract and offline tests

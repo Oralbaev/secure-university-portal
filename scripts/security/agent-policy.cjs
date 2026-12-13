@@ -15,6 +15,7 @@ const PROTECTED_PATTERNS = Object.freeze([
   /^scripts\/security\//,
   /^scripts\/agents\//,
   /^scripts\/delivery\//,
+  /^Makefile$/,
   /^\.gitleaks\.toml$/,
   /^\.gitleaksignore$/,
   /^\.env\.agents(?:\.example)?$/,
