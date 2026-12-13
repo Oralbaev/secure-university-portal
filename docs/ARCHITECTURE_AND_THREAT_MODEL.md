@@ -1,6 +1,6 @@
 # Architecture and threat model
 
-**Assessment baseline** — [private GCP release c322381](RUNTIME_SECURITY_EVIDENCE.md), 13 December 2026. T1–T20 cover the portal, its delivery and its host. T21–T22 cover local developer tools. Their scores appear in both maps, with separate subtotals to keep the deployment scope clear.
+**Assessment baseline** — [private GCP release c322381](RUNTIME_SECURITY_EVIDENCE.md#historical-releases), 13 December 2026. T1–T20 cover the portal, its delivery and its host. T21–T22 cover local developer tools. Their scores appear in both maps, with separate subtotals to keep the deployment scope clear. The [defense release `0e2ef58`](RUNTIME_SECURITY_EVIDENCE.md#release-artifacts) has separate deployment evidence. This update does not rescore the original assessment.
 
 ## 1. Project concept
 

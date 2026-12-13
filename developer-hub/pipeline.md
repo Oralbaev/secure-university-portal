@@ -27,7 +27,7 @@ Separate offline review (no workflow trigger)
   deployment evidence + approved aggregate (pending) → consistency check → human review
 ```
 
-This [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md) identifies the successful manual deployment and the skipped automatic run. The [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) show the VM boundary and model-provider paths.
+[PR #30](https://github.com/Oralbaev/secure-university-portal/pull/30) passed [Agent change policy](https://github.com/Oralbaev/secure-university-portal/actions/runs/49153141834/job/151204404162) and independent review. On merge `0e2ef58`, [delivery 49153319839](https://github.com/Oralbaev/secure-university-portal/actions/runs/49153319839) published the images and triggered [GCP deployment 49154050347](https://github.com/Oralbaev/secure-university-portal/actions/runs/49154050347) via `workflow_run`. Deployment passed after environment approval. The [release record](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#release-artifacts) links both archives and their hashes. The [network diagrams](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/NETWORK_ARCHITECTURE.md) show the VM boundary and model-provider paths.
 
 See [automatic deployment confirmation](./infrastructure.md#confirm-automatic-deployment) for the required event and approval evidence.
 

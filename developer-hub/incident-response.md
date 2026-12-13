@@ -37,7 +37,7 @@ curl -s http://127.0.0.1:9090/api/v1/rules | jq '.data.groups[].name'
 
 ## Telegram alert delivery
 
-In **production**, Alertmanager reads mounted token and chat files. Its UI is available through the [operator tunnel](./infrastructure.md#windows-demonstration-access). The [release evidence](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-confirmation) records the test notification.
+In **production**, Alertmanager reads mounted token and chat files. Its UI is available through the [operator tunnel](./infrastructure.md#windows-demonstration-access). The [release evidence](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-confirmation) records the test notification. The operator also confirmed [Loki access for the defense release](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/RUNTIME_SECURITY_EVIDENCE.md#operator-observations-for-the-defense). Use the [synthetic investigation](https://github.com/Oralbaev/secure-university-portal/blob/main/docs/INCIDENT_RESPONSE.md#local-investigation-rehearsal) to demonstrate event correlation without creating a production incident.
 
 In **local Compose**, Alertmanager routes firing and resolved alerts to Telegram when the following
 values are set in the gitignored `.env`:
