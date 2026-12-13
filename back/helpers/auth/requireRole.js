@@ -1,19 +1,20 @@
-const passport = require('passport')
+const authenticateUser = require('./authenticateUser')
 
-/**
- * Restricts a route to the given roles.
- *
- * @param {...string} roles roles that are allowed to access the route
- */
 const requireRole = (...roles) => [
-  passport.authenticate('user-jwt', { session: false }),
+  authenticateUser,
   (req, res, next) => {
     if (!req.user || req.user.isDeleted) {
-      return res.status(401).send('Unauthorized request')
+      return res.status(401).json({
+        status: 'error',
+        message: 'Unauthorized request'
+      })
     }
 
     if (!roles.includes(req.user.role)) {
-      return res.status(403).send('Forbidden request')
+      return res.status(403).json({
+        status: 'error',
+        message: 'Forbidden request'
+      })
     }
 
     return next()

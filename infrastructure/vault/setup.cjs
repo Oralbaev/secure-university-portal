@@ -48,20 +48,33 @@ function operator() {
   return operatorMaterial;
 }
 
-function admin(args, input) {
+function adminResult(args, input) {
   if (production && !demo) {
     const tokenFile = process.env.VAULT_OPERATOR_TOKEN_FILE;
-    if (!tokenFile) throw new Error('Set VAULT_OPERATOR_TOKEN_FILE to the protected operator token file.');
+    if (!tokenFile) {
+      throw new Error('Set VAULT_OPERATOR_TOKEN_FILE to the protected operator token file.');
+    }
+
     let token;
+
     try {
       token = fs.readFileSync(tokenFile, 'utf8').trim();
     } catch {
       throw new Error('Could not read the protected operator token file.');
     }
-    if (!token || /\s/.test(token)) throw new Error('Invalid operator token file.');
-    return checked('Vault ' + args[0], authenticated(token, args, input));
+
+    if (!token || /\s/.test(token)) {
+      throw new Error('Invalid operator token file.');
+    }
+
+    return authenticated(token, args, input);
   }
-  return checked('Vault ' + args[0], authenticated(operator().root_token, args, input));
+
+  return authenticated(operator().root_token, args, input);
+}
+
+function admin(args, input) {
+  return checked('Vault ' + args[0], adminResult(args, input));
 }
 
 function demoOnly() {
@@ -115,23 +128,64 @@ function configure() {
     'token_explicit_max_ttl=1h', 'secret_id_ttl=24h', 'secret_id_num_uses=0']);
 }
 
-function issue() {
-  const role = admin(['read', '-field=role_id', 'auth/approle/role/backend/role-id']);
-  const previous = checked('Check the prior Secret ID accessor', files('if [ -f /operator/backend-accessor ]; then cat /operator/backend-accessor; fi'));
-  const issued = JSON.parse(admin(['write', '-format=json', '-f', 'auth/approle/role/backend/secret-id'])).data;
-  const script = [
-    'umask 077',
-    'IFS= read -r role && IFS= read -r secret && IFS= read -r accessor',
-    'printf "%s\\n" "$role" > /approle/role-id.next',
-    'printf "%s\\n" "$secret" > /approle/secret-id.next',
-    'chown 100:1000 /approle/role-id.next /approle/secret-id.next',
-    'chmod 0400 /approle/role-id.next /approle/secret-id.next',
-    'mv /approle/role-id.next /approle/role-id',
-    'mv /approle/secret-id.next /approle/secret-id',
-    'printf "%s\\n" "$accessor" > /operator/backend-accessor',
+const destroyPath = 'auth/approle/role/backend/secret-id-accessor/destroy';
+
+function isMissingAccessor(result, accessor) {
+  if (result.status !== 2 || result.error || result.signal || !accessor) return false;
+
+  const lines = String(result.stderr ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return lines.length === 5 &&
+    lines[0] === 'Error writing data to ' + destroyPath + ': Error making API request.' &&
+    lines[1].startsWith('URL: PUT ') && lines[1].endsWith('/v1/' + destroyPath) &&
+    lines[2] === 'Code: 500. Errors:' &&
+    lines[3] === '* 1 error occurred:' &&
+    lines[4] === '* failed to find accessor entry for secret_id_accessor: ' + JSON.stringify(accessor);
+}
+
+function issue({ run = adminResult, store = files } = {}) {
+  const pending = checked('Check pending rotation', store(
+    'if [ -f /operator/backend-accessor.pending ]; then echo pending; fi'
+  ));
+
+  if (!pending) {
+    const role = checked('Read Role ID', run(['read', '-field=role_id', 'auth/approle/role/backend/role-id']));
+    const issued = JSON.parse(checked('Issue Secret ID', run([
+      'write', '-format=json', '-f', 'auth/approle/role/backend/secret-id'
+    ]))).data;
+    const values = [role, issued?.secret_id, issued?.secret_id_accessor];
+    if (!values.every(value => typeof value === 'string' && value && !/\s/.test(value))) {
+      throw new Error('Invalid AppRole credentials received.');
+    }
+
+    // Publish the pending marker only once both protected files are ready.
+    const prepare = [
+      'umask 077',
+      'IFS= read -r role; IFS= read -r secret; IFS= read -r accessor',
+      'printf "%s\\n" "$role" > /approle/role-id.next',
+      'printf "%s\\n" "$secret" > /approle/secret-id.next',
+      'chown 100:1000 /approle/role-id.next /approle/secret-id.next',
+      'chmod 0400 /approle/role-id.next /approle/secret-id.next',
+      'printf "%s\\n" "$accessor" > /operator/backend-accessor.next',
+      'mv /operator/backend-accessor.next /operator/backend-accessor.pending',
+    ].join('\n');
+    checked('Prepare protected AppRole credentials', store(prepare, values.join('\n') + '\n'));
+  }
+
+  // Resume either rename and keep the old accessor until revocation is confirmed.
+  const install = [
+    'test -s /operator/backend-accessor.pending',
+    'for file in /approle/role-id /approle/secret-id; do',
+    '  if [ -f "$file.next" ]; then mv "$file.next" "$file"; fi',
+    '  test -s "$file"',
+    'done',
+    'if [ -f /operator/backend-accessor ]; then test -s /operator/backend-accessor; cat /operator/backend-accessor; fi',
   ].join('\n');
-  checked('Install protected AppRole credentials', files(script, [role, issued.secret_id, issued.secret_id_accessor, ''].join('\n')));
-  if (previous) admin(['write', 'auth/approle/role/backend/secret-id-accessor/destroy', 'secret_id_accessor=-'], previous);
+  const previous = checked('Install protected AppRole credentials', store(install));
+  if (previous) {
+    const result = run(['write', destroyPath, 'secret_id_accessor=-'], previous);
+    if (!isMissingAccessor(result, previous)) checked('Revoke previous Secret ID', result);
+  }
+  checked('Complete AppRole rotation', store('mv /operator/backend-accessor.pending /operator/backend-accessor'));
 }
 
 function put(payload) {
@@ -188,4 +242,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { admin, apiPath, authenticated, checked, compose, demo, demoOnly, files, secretPath, unseal, vault };
+module.exports = { admin, apiPath, authenticated, checked, compose, demo, demoOnly, files, secretPath, unseal, vault, isMissingAccessor, issue };

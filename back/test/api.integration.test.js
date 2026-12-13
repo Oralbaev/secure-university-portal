@@ -43,6 +43,9 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
     return { status: res.status, data, headers: res.headers }
   }
 
+  const unauthorized = { status: 'error', message: 'Unauthorized request' }
+  const forbidden = { status: 'error', message: 'Forbidden request' }
+
   before(async () => {
     uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'uninet-files-'))
     process.env.NODE_ENV = 'test'
@@ -105,6 +108,26 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
   })
 
   describe('platform security', () => {
+    it('returns JSON for missing or invalid JWTs on all three guards', async () => {
+      for (const url of ['/users/me', '/users/students', '/users/admin/users']) {
+        for (const token of [undefined, 'invalid']) {
+          const res = await api('GET', url, { token })
+          assert.equal(res.status, 401)
+          assert.match(res.headers.get('content-type'), /^application\/json\b/)
+          assert.deepEqual(res.data, unauthorized)
+        }
+      }
+    })
+
+    it('returns JSON when the authenticated role is forbidden', async () => {
+      for (const url of ['/users/students', '/users/admin/users']) {
+        const res = await api('GET', url, { token: tokens.student1 })
+        assert.equal(res.status, 403)
+        assert.match(res.headers.get('content-type'), /^application\/json\b/)
+        assert.deepEqual(res.data, forbidden)
+      }
+    })
+
     it('sends security headers and hides the framework', async () => {
       const res = await api('GET', '/users/me', { token: tokens.student1 })
       assert.equal(res.status, 200)
@@ -714,6 +737,7 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
 
       const after = await api('GET', '/users/me', { token: tokens.student3 })
       assert.equal(after.status, 401)
+      assert.deepEqual(after.data, unauthorized)
 
       const audit = await api('GET', '/audit?action=user.update', {
         token: tokens.admin
@@ -726,6 +750,18 @@ describe('academic API (integration)', { skip: !MONGO_URL }, () => {
         token: tokens.admin
       })
       assert.equal(res.status, 400)
+    })
+
+    it('rejects a revoked JWT and a deleted account with JSON', async () => {
+      const logout = await api('POST', '/users/logout', { token: tokens.student2 })
+      assert.equal(logout.status, 200)
+      await models.Users.updateOne({ _id: ids.teacher2 }, { isDeleted: true })
+
+      for (const token of [tokens.student2, tokens.teacher2]) {
+        const res = await api('GET', '/users/me', { token })
+        assert.equal(res.status, 401)
+        assert.deepEqual(res.data, unauthorized)
+      }
     })
   })
 })
