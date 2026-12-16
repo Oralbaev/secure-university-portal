@@ -91,7 +91,7 @@ jobs:
       - name: Save validated image identity
         run: node scripts/delivery/images.cjs seal "$COMPONENT" "$RUNNER_TEMP/image" "$RUNNER_TEMP/reports/trivy-$COMPONENT.status.json"
       - name: Upload validated image archive
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-image-${{ github.run_attempt }}-${{ matrix.component }}
           path: ${{ runner.temp }}/image/
@@ -100,7 +100,7 @@ jobs:
           compression-level: 0
       - name: Upload available Trivy evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-report-${{ github.run_attempt }}-trivy-${{ matrix.component }}
           path: ${{ runner.temp }}/reports/
@@ -179,7 +179,7 @@ jobs:
           fi
       - name: Upload available DAST evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-report-${{ github.run_attempt }}-dast
           path: ${{ runner.temp }}/reports/
@@ -213,7 +213,7 @@ jobs:
         run: node scripts/delivery/report.cjs dashboard "$RUNNER_TEMP/report-input" "$RUNNER_TEMP/delivery-security-reports"
       - name: Preserve combined reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-security-reports
           path: ${{ runner.temp }}/delivery-security-reports/
@@ -275,7 +275,7 @@ jobs:
         run: |
           if [ -n "${DOCKER_CONFIG:-}" ]; then docker logout ghcr.io; fi
       - name: Upload release manifest
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: container-release
           path: ${{ runner.temp }}/release/release.json
